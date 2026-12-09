@@ -29,7 +29,12 @@ export function Modal({ title, onClose, children, wide = false }: ModalProps) {
     const dialog = ref.current;
     if (!dialog) return;
     dialog.showModal();
-    const handleClose = () => onCloseRef.current();
+    // close() queues its "close" event. In development React mounts, unmounts
+    // and remounts effects, so the unmount's close event can arrive after the
+    // dialog has reopened; ignore it, or the dialog would shut itself at once.
+    const handleClose = () => {
+      if (!dialog.open) onCloseRef.current();
+    };
     dialog.addEventListener("close", handleClose);
     return () => {
       dialog.removeEventListener("close", handleClose);
