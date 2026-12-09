@@ -21,6 +21,7 @@ import { CoverEmblem } from "@/components/binders/cover-emblem";
 import { GoalMeter } from "@/components/binders/goal-meter";
 import { conditionLabel, coverEtch, coverSwatch, variantLabel } from "@/lib/binders/model";
 import type { FilledSlot, PlacedBadge, TargetSlot } from "@/lib/binders/queries";
+import { formatEuro, valueOf, versionPrice, type CardPrice } from "@/lib/prices/model";
 import { clearSlot, moveBadge, moveCard, putCard } from "../actions";
 import {
   FRONT_COVER,
@@ -55,6 +56,8 @@ interface BinderBookProps {
   targets?: TargetSlot[];
   /** Badges on the front cover. */
   badges?: PlacedBadge[];
+  /** Cardmarket prices of the cards in (and, for Master Sets, meant for) the pockets. */
+  prices?: CardPrice[];
   /** Where to open: -1 the front cover, a 0-based page, or pageCount for the back cover (see book-layout). */
   initialPosition: number;
 }
@@ -70,6 +73,7 @@ interface CoverInfo {
 
 const NO_TARGETS: TargetSlot[] = [];
 const NO_BADGES: PlacedBadge[] = [];
+const NO_PRICES: CardPrice[] = [];
 
 /**
  * The open binder. Wide screens show a two-page spread that turns around the
@@ -86,6 +90,7 @@ export function BinderBook({
   slots,
   targets = NO_TARGETS,
   badges = NO_BADGES,
+  prices = NO_PRICES,
   initialPosition,
 }: BinderBookProps) {
   const editable = binderId !== undefined;
@@ -106,6 +111,25 @@ export function BinderBook({
   // binder is open shows a banner (the star itself comes from the database).
   const complete = locked && shownSlots.length >= targets.length;
   const [completeOnOpen] = useState(complete);
+
+  // What the binder is worth at Cardmarket trend prices, following each change.
+  const priceMap = useMemo(() => new Map(prices.map((p) => [p.cardmarket_id, p])), [prices]);
+  const worth = useMemo(() => {
+    const valueOfSlot = (s: { card: { cardmarket_id: number | null }; variant: string }) =>
+      s.card.cardmarket_id === null || s.card.cardmarket_id === undefined
+        ? null
+        : valueOf(versionPrice(priceMap.get(s.card.cardmarket_id), s.variant));
+    let have = 0;
+    let unpriced = 0;
+    for (const s of shownSlots) {
+      const v = valueOfSlot(s);
+      if (v === null) unpriced++;
+      else have += v;
+    }
+    let toCollect = 0;
+    for (const t of targets) if (!bySlot.has(key(t))) toCollect += valueOfSlot(t) ?? 0;
+    return { have, unpriced, toCollect };
+  }, [priceMap, shownSlots, targets, bySlot]);
   const [celebrated, setCelebrated] = useState(false);
 
   // Badge moves show at once and are saved in the background.
@@ -217,7 +241,27 @@ export function BinderBook({
 
   return (
     <CardDragContext.Provider value={dragApi}>
-      {locked && <GoalMeter have={shownSlots.length} need={targets.length} className={`mx-auto max-w-md ${editable && !complete ? "mb-2" : "mb-5"}`} />}
+      {locked && <GoalMeter have={shownSlots.length} need={targets.length} className={`mx-auto max-w-md ${(editable && !complete) || priceMap.size > 0 ? "mb-2" : "mb-5"}`} />}
+      {priceMap.size > 0 && (
+        <p className={`mx-auto max-w-md text-center text-xs text-muted ${locked && editable && !complete ? "mb-1" : "mb-5"}`}>
+          {locked ? (
+            <>
+              Collected <span className="text-foreground tabular-nums">{formatEuro(worth.have)}</span>
+              {!complete && (
+                <>
+                  {" "}· to collect <span className="text-foreground tabular-nums">{formatEuro(worth.toCollect)}</span>
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              Worth <span className="text-foreground tabular-nums">{formatEuro(worth.have)}</span>
+            </>
+          )}{" "}
+          <span title="At Cardmarket trend prices">(Cardmarket trend)</span>
+          {worth.unpriced > 0 && ` · ${worth.unpriced} ${worth.unpriced === 1 ? "card" : "cards"} without a price`}
+        </p>
+      )}
       {locked && binderId && !complete && <FillMasterSet binderId={binderId} missing={targets.length - shownSlots.length} />}
       {complete && !completeOnOpen && !celebrated && (
         <div role="status" className="mx-auto mb-5 flex max-w-md items-center gap-3 rounded-xl border border-[#c9a227]/50 bg-[#c9a227]/10 px-4 py-3 text-sm">
@@ -251,6 +295,7 @@ export function BinderBook({
       {active?.mode === "inspect" && activeFilled ? (
         <CardInspector
           filled={activeFilled}
+          price={activeFilled.card.cardmarket_id ? (priceMap.get(activeFilled.card.cardmarket_id) ?? null) : null}
           edit={
             editable
               ? {

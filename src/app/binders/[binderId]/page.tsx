@@ -7,6 +7,7 @@ import { getCurrentUser, requireUser } from "@/lib/auth";
 import { parseBinderId, parseBookPosition } from "@/lib/binders/model";
 import { getAllSlots, getBinderSharing, getTargets, getVisibleBinder, isSharedWithMe } from "@/lib/binders/queries";
 import { profileHref } from "@/lib/profiles/model";
+import { getPrices } from "@/lib/prices/queries";
 import { getMyProfile, getProfilesById } from "@/lib/profiles/queries";
 import { siteUrl } from "@/lib/supabase/env";
 import { BinderBook } from "./binder-book";
@@ -41,6 +42,7 @@ async function BinderContent({ params, searchParams }: Props) {
 
   const position = parseBookPosition((await searchParams).page, binder.page_count);
   const [slots, targets] = await Promise.all([getAllSlots(binder.id), binder.goal_count > 0 ? getTargets(binder.id) : []]);
+  const prices = await getPrices([...slots, ...targets].flatMap((s) => s.card.cardmarket_id ?? []));
 
   if (user?.id === binder.owner_id) {
     const [sharing, profile] = await Promise.all([getBinderSharing(binder.id), getMyProfile()]);
@@ -82,6 +84,7 @@ async function BinderContent({ params, searchParams }: Props) {
           slots={slots}
           targets={targets}
           badges={binder.badges}
+          prices={prices}
           initialPosition={position}
         />
       </div>
@@ -123,6 +126,7 @@ async function BinderContent({ params, searchParams }: Props) {
         slots={slots}
         targets={targets}
         badges={binder.badges}
+          prices={prices}
         initialPosition={position}
       />
     </div>

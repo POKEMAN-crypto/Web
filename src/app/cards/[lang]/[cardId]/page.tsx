@@ -3,9 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { HoloCard } from "@/components/cards/holo-card";
+import { PricePanel } from "@/components/prices/price-panel";
+import { availableVariants } from "@/lib/binders/model";
 import { foilFor } from "@/lib/cards/foil";
 import { LANG_LABELS, cardImageUrl, parseLang, setsIndexLabel } from "@/lib/catalogue/constants";
 import { getCard } from "@/lib/catalogue/queries";
+import { getPrices } from "@/lib/prices/queries";
 
 type Props = PageProps<"/cards/[lang]/[cardId]">;
 
@@ -48,6 +51,7 @@ async function CardContent({ params }: Pick<Props, "params">) {
   const { card, set } = data;
   const lang = parseLang(card.lang) ?? "en";
   const variants = VARIANT_LABELS.filter(([key]) => card[key]).map(([, label]) => label);
+  const [price = null] = card.cardmarket_id === null ? [] : await getPrices([card.cardmarket_id]);
 
   const details: [string, ReactNode][] = [
     ["Set", <Link key="set" href={`/sets/${set.lang}/${encodeURIComponent(set.tcgdex_id)}`} className="underline-offset-2 hover:underline">{set.name}</Link>],
@@ -100,6 +104,7 @@ async function CardContent({ params }: Pick<Props, "params">) {
                 </div>
               ))}
           </dl>
+          {lang === "en" && <PricePanel cardmarketId={card.cardmarket_id} price={price} variants={availableVariants(card)} />}
         </div>
       </div>
     </div>

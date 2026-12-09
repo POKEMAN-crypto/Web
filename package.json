@@ -9,7 +9,8 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "db:types": "supabase gen types typescript --linked > src/lib/supabase/database.types.ts",
-    "import:catalogue": "node scripts/import-catalogue.mjs"
+    "import:catalogue": "node scripts/import-catalogue.mjs",
+    "import:prices": "node --env-file=.env.local scripts/import-prices.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useId, useState } from "react";
 import { HoloCard } from "@/components/cards/holo-card";
+import { PocketPrice } from "@/components/prices/price-panel";
 import { Modal } from "@/components/ui/modal";
-import { conditionLabel, sleeveLabel, variantLabel } from "@/lib/binders/model";
+import { conditionLabel, parseCondition, parseVariant, sleeveLabel, variantLabel } from "@/lib/binders/model";
 import type { FilledSlot } from "@/lib/binders/queries";
 import { foilFor } from "@/lib/cards/foil";
 import { splitId } from "@/lib/catalogue/constants";
+import type { CardPrice } from "@/lib/prices/model";
 import type { PocketRef } from "./slot-editor";
 
 interface EditControls {
@@ -20,13 +22,15 @@ interface EditControls {
 
 interface CardInspectorProps {
   filled: FilledSlot;
+  /** Cardmarket prices for the card, if it has any. */
+  price?: CardPrice | null;
   /** Owner controls; left out when viewing someone else's binder. */
   edit?: EditControls;
   onClose: () => void;
 }
 
 /** A card from a pocket, large and tiltable with its foil, plus its details. */
-export function CardInspector({ filled, edit, onClose }: CardInspectorProps) {
+export function CardInspector({ filled, price = null, edit, onClose }: CardInspectorProps) {
   const { card } = filled;
   const foil = card.image_url ? foilFor(card, filled.variant) : "none";
   const { lang, tcgdexId } = splitId(card.id);
@@ -66,6 +70,12 @@ export function CardInspector({ filled, edit, onClose }: CardInspectorProps) {
                 </div>
               ))}
           </dl>
+          <PocketPrice
+            cardmarketId={card.cardmarket_id ?? null}
+            price={price}
+            variant={parseVariant(filled.variant) ?? "normal"}
+            condition={parseCondition(filled.condition) ?? "NM"}
+          />
           <p className="text-xs text-muted">
             {foil === "none" ? "Move your mouse or finger over the card to tilt it." : "Move your mouse or finger over the card to tilt it and catch the foil."}
           </p>

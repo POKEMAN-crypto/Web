@@ -45,6 +45,8 @@ export interface SlotCard {
   has_holo: boolean;
   has_reverse: boolean;
   has_first_edition: boolean;
+  /** Cardmarket product number, for prices and links. */
+  cardmarket_id: number | null;
 }
 
 export interface FilledSlot {
@@ -161,7 +163,7 @@ export async function isSharedWithMe(binderId: string): Promise<boolean> {
 }
 
 const SLOT_CARD_FIELDS =
-  "id, display_name, name, rarity, image_url, image_source, has_normal, has_holo, has_reverse, has_first_edition, set:card_sets(name)";
+  "id, display_name, name, rarity, image_url, image_source, has_normal, has_holo, has_reverse, has_first_edition, cardmarket_id, set:card_sets(name)";
 
 // PostgREST returns at most 1000 rows per request; a full 12-pocket binder of
 // 200 pages holds 2400, so read in pages.
@@ -249,6 +251,7 @@ function parseCard(c: unknown): SlotCard | null {
     has_holo: bool(c.has_holo),
     has_reverse: bool(c.has_reverse),
     has_first_edition: bool(c.has_first_edition),
+    cardmarket_id: typeof c.cardmarket_id === "number" && Number.isInteger(c.cardmarket_id) ? c.cardmarket_id : null,
   };
 }
 

@@ -185,6 +185,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"card_prices": {
+                  Row: {
+                    "avg": number | null,"avg_foil": number | null,"avg1": number | null,"avg1_foil": number | null,"avg30": number | null,"avg30_foil": number | null,"avg7": number | null,"avg7_foil": number | null,"cardmarket_id": number,"guide_date": string,"low": number | null,"low_foil": number | null,"trend": number | null,"trend_foil": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "avg"?: number | null,"avg_foil"?: number | null,"avg1"?: number | null,"avg1_foil"?: number | null,"avg30"?: number | null,"avg30_foil"?: number | null,"avg7"?: number | null,"avg7_foil"?: number | null,"cardmarket_id": number,"guide_date": string,"low"?: number | null,"low_foil"?: number | null,"trend"?: number | null,"trend_foil"?: number | null
+                  }
+                  Update: {
+                    "avg"?: number | null,"avg_foil"?: number | null,"avg1"?: number | null,"avg1_foil"?: number | null,"avg30"?: number | null,"avg30_foil"?: number | null,"avg7"?: number | null,"avg7_foil"?: number | null,"cardmarket_id"?: number,"guide_date"?: string,"low"?: number | null,"low_foil"?: number | null,"trend"?: number | null,"trend_foil"?: number | null
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"card_sets": {
                   Row: {
                     "card_count_official": number | null,"card_count_total": number | null,"code": string | null,"id": string,"lang": string,"logo_url": string | null,"name": string,"release_date": string | null,"series_id": string | null,"series_name": string | null,"symbol_url": string | null,"tcgdex_id": string,"updated_at": string

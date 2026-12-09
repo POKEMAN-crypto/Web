@@ -23,6 +23,8 @@ A tool for Pokémon card collectors: search every card by its Cardmarket-style n
 | `npm run typecheck` | Route types + TypeScript |
 | `npm run import:catalogue` | Dry run of the card import: downloads into `.cache/` and prints a report, writes nothing |
 | `npm run import:catalogue -- --write` | Import and upsert sets and cards into Supabase (English by default; `--lang=ja` for Japanese) |
+| `npm run import:prices` | Dry run of the Cardmarket price import (reads `.env.local`) |
+| `npm run import:prices -- --write` | Load today's Cardmarket price guide into `card_prices`; run daily |
 | `npm run db:types` | Regenerate `src/lib/supabase/database.types.ts` from the linked database |
 
 Database changes live in `supabase/migrations/` and are applied with
@@ -38,6 +40,15 @@ Database changes live in `supabase/migrations/` and are applied with
 - **Names:** `Name (SETCODE number)`, using TCGdex's official set abbreviation. Sets without one fall back to
   `Name (number)`; verified Cardmarket codes can be added in `data/set-code-overrides.json`.
 - Rarity spellings are normalized during import (see `RARITY_FIXES` in `scripts/import-catalogue.mjs`).
+- **Prices:** Cardmarket's public daily price guide
+  (`downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_6.json`), loaded into `card_prices`
+  by `scripts/import-prices.mjs` for the products our cards point to (`cards.cardmarket_id`, from TCGdex;
+  about a third of cards have none yet). Cardmarket keeps one product per card: its foil figures are the
+  reverse holo; it has no separate 1st Edition or per-condition prices. Card pages show From / Trend /
+  30-day average per version; the inspector links to the card's offers in its condition or better
+  (`cardmarketUrl` in `src/lib/prices/model.ts`); binders show their value at trend prices. Cardmarket's
+  API is closed to new applications and its site must not be scraped, so live per-condition prices are
+  only available through those links. Check Cardmarket's terms for price data before a public launch.
 
 The catalogue is read-only for app users (row-level security); only the import script, using the secret key, writes it.
 
