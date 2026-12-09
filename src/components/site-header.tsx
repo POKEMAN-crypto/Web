@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { signOut } from "@/app/auth/actions";
+import { getCurrentUser } from "@/lib/auth";
 import { SITE_NAME } from "@/lib/site";
 
 const NAV = [
@@ -6,29 +9,63 @@ const NAV = [
   { href: "/sets", label: "Sets" },
 ] as const;
 
+const navLink = "rounded-md px-2.5 py-2 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-foreground sm:px-3";
+
 export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
-      <div className="mx-auto flex h-14 max-w-7xl items-center gap-6 px-4 sm:px-6 lg:px-8">
-        <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
+      <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 sm:gap-6 sm:px-6 lg:px-8">
+        <Link href="/" className="flex shrink-0 items-center gap-2 font-semibold tracking-tight">
           <span aria-hidden="true" className="inline-block h-6 w-[18px] rounded-[3px] bg-gradient-to-br from-accent to-amber-600 shadow" />
-          {SITE_NAME}
+          <span className="hidden min-[400px]:inline">{SITE_NAME}</span>
         </Link>
         <nav aria-label="Main" className="ml-auto">
-          <ul className="flex items-center gap-1">
+          <ul className="flex items-center gap-0.5 sm:gap-1">
             {NAV.map((item) => (
               <li key={item.href}>
-                <Link
-                  href={item.href}
-                  className="rounded-md px-3 py-2 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-foreground"
-                >
+                <Link href={item.href} className={navLink}>
                   {item.label}
                 </Link>
               </li>
             ))}
+            <Suspense fallback={<li aria-hidden="true" className="h-9 w-[72px]" />}>
+              <AccountNav />
+            </Suspense>
           </ul>
         </nav>
       </div>
     </header>
+  );
+}
+
+async function AccountNav() {
+  const user = await getCurrentUser();
+  if (!user) {
+    return (
+      <li>
+        <Link
+          href="/login"
+          className="ml-1 rounded-md bg-accent px-3 py-2 text-sm font-semibold text-accent-contrast transition-opacity hover:opacity-90"
+        >
+          Sign in
+        </Link>
+      </li>
+    );
+  }
+  return (
+    <>
+      <li>
+        <Link href="/binders" className={`${navLink} font-medium text-foreground`}>
+          Binders
+        </Link>
+      </li>
+      <li className="hidden sm:block">
+        <form action={signOut}>
+          <button type="submit" className={navLink} title={user.email ?? undefined}>
+            Sign out
+          </button>
+        </form>
+      </li>
+    </>
   );
 }

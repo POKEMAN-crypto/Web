@@ -27,7 +27,47 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "card_sets": {
+            "binder_slots": {
+                  Row: {
+                    "binder_id": string,"card_id": string,"condition": string,"created_at": string,"page": number,"slot": number,"updated_at": string,"variant": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "binder_id": string,"card_id": string,"condition": string,"created_at"?: string,"page": number,"slot": number,"updated_at"?: string,"variant": string
+                  }
+                  Update: {
+                    "binder_id"?: string,"card_id"?: string,"condition"?: string,"created_at"?: string,"page"?: number,"slot"?: number,"updated_at"?: string,"variant"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "binder_slots_binder_id_fkey"
+      columns: ["binder_id"]
+isOneToOne: false
+      referencedRelation: "binders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "binder_slots_card_id_fkey"
+      columns: ["card_id"]
+isOneToOne: false
+      referencedRelation: "cards"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"binders": {
+                  Row: {
+                    "cover_color": string,"created_at": string,"id": string,"name": string,"owner_id": string,"page_count": number,"pockets": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cover_color"?: string,"created_at"?: string,"id"?: string,"name": string,"owner_id"?: string,"page_count"?: number,"pockets": number,"updated_at"?: string
+                  }
+                  Update: {
+                    "cover_color"?: string,"created_at"?: string,"id"?: string,"name"?: string,"owner_id"?: string,"page_count"?: number,"pockets"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"card_sets": {
                   Row: {
                     "card_count_official": number | null,"card_count_total": number | null,"code": string | null,"id": string,"lang": string,"logo_url": string | null,"name": string,"release_date": string | null,"series_id": string | null,"series_name": string | null,"symbol_url": string | null,"tcgdex_id": string,"updated_at": string
                   }
@@ -69,7 +109,7 @@ isOneToOne: false
           Functions: {
             "search_cards":
 { Args: { "p_lang"?: string,"p_limit"?: number,"p_offset"?: number,"p_tokens": (string)[] }; Returns: {
-              "display_name": string,"has_holo": boolean,"has_reverse": boolean,"id": string,"image_source": string,"image_url": string,"lang": string,"local_id": string,"name": string,"rarity": string,"score": number,"set_code": string,"set_id": string,"set_name": string
+              "display_name": string,"has_first_edition": boolean,"has_holo": boolean,"has_normal": boolean,"has_reverse": boolean,"id": string,"image_source": string,"image_url": string,"lang": string,"local_id": string,"name": string,"rarity": string,"score": number,"set_code": string,"set_id": string,"set_name": string
             }[]
                            }
           }

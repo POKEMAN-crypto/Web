@@ -1,0 +1,283 @@
+"use client";
+
+import { useEffect, useId, useState, useTransition } from "react";
+import { CardImage } from "@/components/cards/card-image";
+import { Modal } from "@/components/ui/modal";
+import {
+  CONDITIONS,
+  DEFAULT_CONDITION,
+  availableVariants,
+  variantLabel,
+  type Condition,
+  type Variant,
+} from "@/lib/binders/model";
+import type { FilledSlot, SlotCard } from "@/lib/binders/queries";
+import { clearSlot, putCard } from "../actions";
+
+export interface PocketRef {
+  page: number;
+  slot: number;
+}
+
+interface SlotEditorProps {
+  binderId: string;
+  pocket: PocketRef;
+  filled: FilledSlot | null;
+  onClose: () => void;
+}
+
+/** Dialog for one pocket: pick a card (empty pocket) or edit/remove the card in it. */
+export function SlotEditor({ binderId, pocket, filled, onClose }: SlotEditorProps) {
+  const [picked, setPicked] = useState<SlotCard | null>(filled?.card ?? null);
+  const title = `Page ${pocket.page + 1}, pocket ${pocket.slot + 1}`;
+
+  return (
+    <Modal title={title} onClose={onClose} wide={!picked}>
+      {picked ? (
+        <CardDetailsForm
+          key={picked.id}
+          binderId={binderId}
+          pocket={pocket}
+          card={picked}
+          initial={filled && filled.card.id === picked.id ? filled : null}
+          canRemove={Boolean(filled)}
+          onChangeCard={() => setPicked(null)}
+          onDone={onClose}
+        />
+      ) : (
+        <CardPicker onPick={setPicked} onCancel={filled ? () => setPicked(filled.card) : undefined} />
+      )}
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Card picker: live search against /api/cards/search
+// ---------------------------------------------------------------------------
+
+type SearchState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "done"; results: (SlotCard & { set_name: string })[] }
+  | { status: "error" };
+
+function CardPicker({ onPick, onCancel }: { onPick: (card: SlotCard) => void; onCancel?: () => void }) {
+  const [query, setQuery] = useState("");
+  const [lastSearch, setSearch] = useState<SearchState>({ status: "idle" });
+  const inputId = useId();
+  // An empty box shows nothing, whatever the last search returned.
+  const search: SearchState = query.trim() ? lastSearch : { status: "idle" };
+
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) return;
+    // Debounce typing; abort the previous request so a slow, stale response
+    // can't overwrite newer results.
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setSearch({ status: "loading" });
+      try {
+        const res = await fetch(`/api/cards/search?q=${encodeURIComponent(q)}`, { signal: controller.signal });
+        if (!res.ok) throw new Error(String(res.status));
+        const body: { results: (SlotCard & { set_name: string })[] } = await res.json();
+        setSearch({ status: "done", results: body.results });
+      } catch (err) {
+        if (!controller.signal.aborted) setSearch({ status: "error" });
+        if (!(err instanceof DOMException && err.name === "AbortError")) console.error(err);
+      }
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1.5">
+        <label htmlFor={inputId} className="block text-sm font-medium">
+          Find the card
+        </label>
+        <input
+          id={inputId}
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder='e.g. "Slaking RS 12" or "charizard ex"'
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="search"
+          autoFocus
+          className="h-12 w-full rounded-lg border border-border bg-background px-4 text-base focus:border-focus focus:outline-none"
+        />
+      </div>
+
+      <div role="status" aria-live="polite" className="text-sm text-muted">
+        {search.status === "loading" && "Searching…"}
+        {search.status === "error" && <span className="text-danger">Search failed. Check your connection and try again.</span>}
+        {search.status === "done" &&
+          (search.results.length ? `${search.results.length} cards found` : `No cards match “${query.trim()}”.`)}
+      </div>
+
+      {search.status === "done" && search.results.length > 0 && (
+        <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
+          {search.results.map((card) => (
+            <li key={card.id}>
+              <button
+                type="button"
+                onClick={() => onPick(card)}
+                className="group block w-full rounded-md text-left outline-offset-2"
+              >
+                <CardImage imageUrl={card.image_url} imageSource={card.image_source} alt="" quality="low" sizes="140px" className="transition-transform group-hover:-translate-y-0.5" />
+                <span className="mt-1 line-clamp-2 block text-xs font-medium leading-tight">{card.display_name}</span>
+                <span className="block truncate text-[11px] text-muted">{card.set_name}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {onCancel && (
+        <button type="button" onClick={onCancel} className="text-sm text-muted underline-offset-2 hover:text-foreground hover:underline">
+          Keep the current card
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Condition + variant, save / remove
+// ---------------------------------------------------------------------------
+
+interface CardDetailsFormProps {
+  binderId: string;
+  pocket: PocketRef;
+  card: SlotCard;
+  initial: FilledSlot | null;
+  canRemove: boolean;
+  onChangeCard: () => void;
+  onDone: () => void;
+}
+
+function CardDetailsForm({ binderId, pocket, card, initial, canRemove, onChangeCard, onDone }: CardDetailsFormProps) {
+  const variants = availableVariants(card);
+  const initialVariant = variants.find((v) => v === initial?.variant) ?? variants[0];
+  const initialCondition = CONDITIONS.find((c) => c.code === initial?.condition)?.code ?? DEFAULT_CONDITION;
+
+  const [condition, setCondition] = useState<Condition>(initialCondition);
+  const [variant, setVariant] = useState<Variant>(initialVariant);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const conditionId = useId();
+
+  function run(action: () => Promise<{ ok: true } | { ok: false; error: string }>) {
+    setError(null);
+    startTransition(async () => {
+      const result = await action();
+      if (result.ok) onDone();
+      else setError(result.error);
+    });
+  }
+
+  return (
+    <form
+      className="space-y-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => putCard({ binderId, page: pocket.page, slot: pocket.slot, cardId: card.id, condition, variant }));
+      }}
+    >
+      <div className="flex gap-4">
+        <div className="w-28 shrink-0 sm:w-36">
+          <CardImage imageUrl={card.image_url} imageSource={card.image_source} alt={card.display_name} quality="low" sizes="144px" loading="eager" />
+        </div>
+        <div className="min-w-0 space-y-1">
+          <p className="font-semibold leading-snug">{card.display_name}</p>
+          {card.rarity && <p className="text-sm text-muted">{card.rarity}</p>}
+          <button type="button" onClick={onChangeCard} className="pt-1 text-sm text-accent underline-offset-2 hover:underline">
+            Choose a different card
+          </button>
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <label htmlFor={conditionId} className="block text-sm font-medium">
+          Condition
+        </label>
+        <select
+          id={conditionId}
+          value={condition}
+          onChange={(e) => setCondition(CONDITIONS.find((c) => c.code === e.target.value)?.code ?? DEFAULT_CONDITION)}
+          className="h-11 w-full rounded-lg border border-border bg-background px-3 text-base focus:border-focus focus:outline-none"
+        >
+          {CONDITIONS.map((c) => (
+            <option key={c.code} value={c.code}>
+              {c.code} · {c.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {variants.length > 1 ? (
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Variant</legend>
+          <div className="flex flex-wrap gap-2">
+            {variants.map((v) => (
+              <label
+                key={v}
+                className="cursor-pointer rounded-lg border border-border bg-background px-3 py-2 text-sm has-[:checked]:border-accent has-[:checked]:text-foreground has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus"
+              >
+                <input type="radio" name="variant" value={v} checked={variant === v} onChange={() => setVariant(v)} className="sr-only" />
+                {variantLabel(v)}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ) : (
+        <p className="text-sm text-muted">
+          Variant: <span className="text-foreground">{variantLabel(variants[0])}</span>
+        </p>
+      )}
+
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
+        <button
+          type="submit"
+          disabled={pending}
+          className="rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-accent-contrast transition-opacity hover:opacity-90 disabled:opacity-60"
+        >
+          {pending ? "Saving…" : initial ? "Save changes" : "Put in binder"}
+        </button>
+        {canRemove &&
+          (confirmRemove ? (
+            <span className="flex items-center gap-2 text-sm">
+              Remove this card?
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => run(() => clearSlot({ binderId, page: pocket.page, slot: pocket.slot }))}
+                className="rounded-lg bg-danger/15 px-3 py-2 font-medium text-danger hover:bg-danger/25 disabled:opacity-60"
+              >
+                Yes, remove
+              </button>
+              <button type="button" onClick={() => setConfirmRemove(false)} className="px-2 py-2 text-muted hover:text-foreground">
+                No
+              </button>
+            </span>
+          ) : (
+            <button type="button" onClick={() => setConfirmRemove(true)} className="ml-auto rounded-lg px-3 py-2 text-sm text-danger hover:bg-danger/10">
+              Remove from binder
+            </button>
+          ))}
+      </div>
+    </form>
+  );
+}
