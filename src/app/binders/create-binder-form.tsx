@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { BINDER_NAME_MAX, COVER_COLORS, POCKET_LAYOUTS } from "@/lib/binders/model";
+import { CoverDesignPicker } from "@/components/binders/cover-design-picker";
+import { BINDER_NAME_MAX, COVER_COLORS, DEFAULT_COVER_DESIGN, POCKET_LAYOUTS, type CoverDesign } from "@/lib/binders/model";
 import { createBinder, type CreateBinderState } from "./actions";
 
 const INITIAL: CreateBinderState = { error: null };
@@ -9,6 +10,8 @@ const INITIAL: CreateBinderState = { error: null };
 export function CreateBinderForm({ autoOpen = false }: { autoOpen?: boolean }) {
   const [open, setOpen] = useState(autoOpen);
   const [state, action, pending] = useActionState(createBinder, INITIAL);
+  const [color, setColor] = useState<string>(COVER_COLORS[0].code);
+  const [design, setDesign] = useState<CoverDesign>(DEFAULT_COVER_DESIGN);
 
   if (!open) {
     return (
@@ -64,19 +67,28 @@ export function CreateBinderForm({ autoOpen = false }: { autoOpen?: boolean }) {
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Cover colour</legend>
         <div className="flex flex-wrap gap-2">
-          {COVER_COLORS.map((color, i) => (
-            <label key={color.code} className="cursor-pointer">
-              <input type="radio" name="cover_color" value={color.code} defaultChecked={i === 0} className="peer sr-only" />
-              <span
-                title={color.label}
-                className="block h-9 w-9 rounded-full border-2 border-transparent ring-1 ring-border peer-checked:border-accent peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus"
-                style={{ background: color.swatch }}
+          {COVER_COLORS.map((c) => (
+            <label key={c.code} className="cursor-pointer">
+              <input
+                type="radio"
+                name="cover_color"
+                value={c.code}
+                checked={color === c.code}
+                onChange={() => setColor(c.code)}
+                className="peer sr-only"
               />
-              <span className="sr-only">{color.label}</span>
+              <span
+                title={c.label}
+                className="block h-9 w-9 rounded-full border-2 border-transparent ring-1 ring-border peer-checked:border-accent peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus"
+                style={{ background: c.swatch }}
+              />
+              <span className="sr-only">{c.label}</span>
             </label>
           ))}
         </div>
       </fieldset>
+
+      <CoverDesignPicker value={design} color={color} onChange={setDesign} />
 
       {state.error && (
         <p id="binder-error" role="alert" className="text-sm text-danger">

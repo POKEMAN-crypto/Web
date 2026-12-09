@@ -43,6 +43,7 @@ async function BinderList() {
                   href={`/binders/${b.id}`}
                   name={b.name}
                   coverColor={b.cover_color}
+                  coverDesign={b.cover_design}
                   cardCount={b.card_count}
                   capacity={b.page_count * b.pockets}
                   pockets={b.pockets}
@@ -66,6 +67,7 @@ async function BinderList() {
                   href={`/binders/${b.id}`}
                   name={b.name}
                   coverColor={b.cover_color}
+                  coverDesign={b.cover_design}
                   cardCount={b.card_count}
                   capacity={b.page_count * b.pockets}
                   pockets={b.pockets}

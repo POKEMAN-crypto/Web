@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BinderHeading } from "@/components/binders/binder-heading";
 import { getCurrentUser, requireUser } from "@/lib/auth";
-import { parseBinderId } from "@/lib/binders/model";
+import { parseBinderId, parseBookPosition } from "@/lib/binders/model";
 import { getAllSlots, getBinderSharing, getVisibleBinder, isSharedWithMe } from "@/lib/binders/queries";
 import { profileHref } from "@/lib/profiles/model";
 import { getMyProfile, getProfilesById } from "@/lib/profiles/queries";
@@ -39,8 +39,7 @@ async function BinderContent({ params, searchParams }: Props) {
     notFound();
   }
 
-  const requested = Number.parseInt(String((await searchParams).page ?? "1"), 10);
-  const page = Number.isInteger(requested) ? Math.min(Math.max(requested, 1), binder.page_count) : 1;
+  const position = parseBookPosition((await searchParams).page, binder.page_count);
   const slots = await getAllSlots(binder.id);
 
   if (user?.id === binder.owner_id) {
@@ -66,6 +65,7 @@ async function BinderContent({ params, searchParams }: Props) {
               binderId={binder.id}
               name={binder.name}
               coverColor={binder.cover_color}
+              coverDesign={binder.cover_design}
               pageCount={binder.page_count}
               cardCount={binder.card_count}
             />
@@ -76,8 +76,10 @@ async function BinderContent({ params, searchParams }: Props) {
           pockets={binder.pockets}
           pageCount={binder.page_count}
           coverColor={binder.cover_color}
+          coverDesign={binder.cover_design}
+          name={binder.name}
           slots={slots}
-          initialPage={page - 1}
+          initialPosition={position}
         />
       </div>
     );
@@ -109,7 +111,15 @@ async function BinderContent({ params, searchParams }: Props) {
       >
         {sharedWithMe && <LeaveButton binderId={binder.id} />}
       </BinderHeading>
-      <BinderBook pockets={binder.pockets} pageCount={binder.page_count} coverColor={binder.cover_color} slots={slots} initialPage={page - 1} />
+      <BinderBook
+        pockets={binder.pockets}
+        pageCount={binder.page_count}
+        coverColor={binder.cover_color}
+        coverDesign={binder.cover_design}
+        name={binder.name}
+        slots={slots}
+        initialPosition={position}
+      />
     </div>
   );
 }

@@ -12,6 +12,7 @@ import {
   parseCardId,
   parseCondition,
   parseCoverColor,
+  parseCoverDesign,
   parseIndex,
   parsePockets,
   parseSleeve,
@@ -54,13 +55,14 @@ export async function createBinder(_prev: CreateBinderState, formData: FormData)
   const name = parseBinderName(rawName);
   const pockets = parsePockets(formData.get("pockets"));
   const cover = parseCoverColor(formData.get("cover_color"));
+  const design = parseCoverDesign(formData.get("cover_design") ?? "none");
   if (!name) return { error: "Give the binder a name (up to 60 characters).", values: { name: rawName } };
-  if (!pockets || !cover) return { error: "Choose a layout and a cover colour.", values: { name } };
+  if (!pockets || !cover || !design) return { error: "Choose a layout, a cover colour and a design.", values: { name } };
 
   const db = await userDb();
   const { data, error } = await db
     .from("binders")
-    .insert({ name, pockets, cover_color: cover, page_count: DEFAULT_PAGE_COUNT })
+    .insert({ name, pockets, cover_color: cover, cover_design: design, page_count: DEFAULT_PAGE_COUNT })
     .select("id")
     .single();
   if (error) return { error: userMessage(error, "Couldn't create the binder. Please try again."), values: { name } };
@@ -68,19 +70,21 @@ export async function createBinder(_prev: CreateBinderState, formData: FormData)
   redirect(`/binders/${data.id}`);
 }
 
-export async function updateBinder(binderIdInput: string, input: { name: string; coverColor: string }): Promise<ActionResult> {
+export async function updateBinder(binderIdInput: string, input: { name: string; coverColor: string; coverDesign: string }): Promise<ActionResult> {
   const binderId = parseBinderId(binderIdInput);
   if (!binderId) return { ok: false, error: "Binder not found." };
   await requireUser(`/binders/${binderId}`);
   const name = parseBinderName(input.name);
   const cover = parseCoverColor(input.coverColor);
+  const design = parseCoverDesign(input.coverDesign);
   if (!name) return { ok: false, error: "Give the binder a name (up to 60 characters)." };
   if (!cover) return { ok: false, error: "Choose a cover colour." };
+  if (!design) return { ok: false, error: "Choose a cover design." };
 
   const db = await userDb();
   const { data, error } = await db
     .from("binders")
-    .update({ name, cover_color: cover })
+    .update({ name, cover_color: cover, cover_design: design })
     .eq("id", binderId)
     .select("id");
   if (error) return { ok: false, error: userMessage(error, "Couldn't save the changes.") };

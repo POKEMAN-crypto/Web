@@ -55,6 +55,10 @@ The catalogue is read-only for app users (row-level security); only the import s
   variant and the card's rarity (`src/lib/cards/foil.ts`, styles under `.holo-card` in `globals.css`).
 - **Sleeves** (`binder_slots.sleeve`): every pocket has a sleeve; clear is the default, colours are an extra picked
   per card in the pocket editor. Moving a card keeps its sleeve.
+- **Covers** (`binders.cover_design`): a laser-etched design per binder (original line drawings themed on the
+  card types, `components/binders/cover-emblem.tsx`), or plain. The open binder starts on its closed front
+  cover and ends on its closed back cover; `?page=back` opens the back, no `page` opens the front. The order of
+  covers and pages is in `binders/[binderId]/book-layout.ts`.
 - **Moving cards:** hold a card to lift it (`use-card-drag.ts`), drop it on another pocket to move or swap it
   (`move_binder_card`, one transaction), or outside the binder to remove it, with Undo. The card viewer also has a
   "Move to page / pocket" form for keyboard users.

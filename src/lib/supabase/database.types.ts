@@ -101,14 +101,14 @@ isOneToOne: false
                   ]
                 },"binders": {
                   Row: {
-                    "cover_color": string,"created_at": string,"id": string,"is_public": boolean,"name": string,"owner_id": string,"page_count": number,"pockets": number,"updated_at": string
+                    "cover_color": string,"cover_design": string,"created_at": string,"id": string,"is_public": boolean,"name": string,"owner_id": string,"page_count": number,"pockets": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "cover_color"?: string,"created_at"?: string,"id"?: string,"is_public"?: boolean,"name": string,"owner_id"?: string,"page_count"?: number,"pockets": number,"updated_at"?: string
+                    "cover_color"?: string,"cover_design"?: string,"created_at"?: string,"id"?: string,"is_public"?: boolean,"name": string,"owner_id"?: string,"page_count"?: number,"pockets": number,"updated_at"?: string
                   }
                   Update: {
-                    "cover_color"?: string,"created_at"?: string,"id"?: string,"is_public"?: boolean,"name"?: string,"owner_id"?: string,"page_count"?: number,"pockets"?: number,"updated_at"?: string
+                    "cover_color"?: string,"cover_design"?: string,"created_at"?: string,"id"?: string,"is_public"?: boolean,"name"?: string,"owner_id"?: string,"page_count"?: number,"pockets"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     

@@ -376,7 +376,7 @@ function SleevePicker({ value, onChange }: { value: Sleeve; onChange: (sleeve: S
             <span
               aria-hidden="true"
               data-sleeve={s.code}
-              className="sleeve-swatch block h-7 w-5 rounded-[4px] sm:h-8 sm:w-6 ring-1 ring-white/15 transition-transform peer-checked:scale-110 peer-checked:ring-2 peer-checked:ring-accent peer-checked:ring-offset-2 peer-checked:ring-offset-surface peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-focus"
+              className="sleeve-swatch block h-7 w-5 rounded-[2px] sm:h-8 sm:w-6 ring-1 ring-white/15 transition-transform peer-checked:scale-110 peer-checked:ring-2 peer-checked:ring-accent peer-checked:ring-offset-2 peer-checked:ring-offset-surface peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-focus"
               style={{ backgroundColor: s.color }}
             />
             <span className="sr-only">{s.code === DEFAULT_SLEEVE ? "Clear (default)" : s.label}</span>

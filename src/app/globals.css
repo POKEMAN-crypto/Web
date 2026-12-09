@@ -87,12 +87,25 @@ body {
   transition: transform 0.06s linear;
 }
 
+/* Laser etching on a binder cover: lines burned into the leather in a deeper
+   tone of the cover (--etch), with a thin lit lower edge and a dark upper edge,
+   so they read as cut into the surface rather than printed on it. */
+.cover-etch {
+  color: var(--etch);
+  filter: drop-shadow(0 0.75px 0 rgb(255 255 255 / 0.2)) drop-shadow(0 -0.5px 0 rgb(0 0 0 / 0.45));
+}
+.cover-etch-text {
+  color: var(--etch);
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.18), 0 -0.5px 0 rgb(0 0 0 / 0.45);
+}
+
 /* Coloured card sleeve: the coloured back shows as a border around the card,
    under a glossy front film. "clear" adds nothing, so cards look as before. */
 .card-sleeve {
   position: relative;
   display: block;
-  border-radius: 5.5% / 4%;
+  /* Sleeves are cut nearly square; only the card inside has rounded corners. */
+  border-radius: 1.2% / 0.9%;
 }
 .card-sleeve:not([data-sleeve="clear"]) {
   padding: 4.5%;
@@ -247,6 +260,9 @@ body {
 .binder-breakout {
   width: min(calc(100vw - 3rem), 1500px);
   margin-left: calc(50% - min(50vw - 1.5rem, 750px));
+  /* A closed binder is shifted sideways; its empty half mustn't make the page scroll. */
+  overflow-x: clip;
+  overflow-clip-margin: 1.5rem;
 }
 
 /* Soft leather: the colour comes from background-color; a fine pebbled grain

@@ -187,6 +187,7 @@ export interface LinkedBinder {
   pockets: number;
   page_count: number;
   cover_color: string;
+  cover_design: string;
   owner_username: string | null;
   owner_display_name: string | null;
   slots: FilledSlot[];
@@ -261,6 +262,7 @@ function parseLinkedBinder(data: unknown): LinkedBinder | null {
     pockets,
     page_count: pageCount,
     cover_color: cover,
+    cover_design: str(data.cover_design) ?? "none",
     owner_username: str(data.owner_username),
     owner_display_name: str(data.owner_display_name),
     slots,

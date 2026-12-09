@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { BinderHeading } from "@/components/binders/binder-heading";
 import { getCurrentUser } from "@/lib/auth";
+import { parseBookPosition } from "@/lib/binders/model";
 import { getBinderByLink, getVisibleBinder } from "@/lib/binders/queries";
 import { BinderBook } from "../../binders/[binderId]/binder-book";
 
@@ -38,8 +39,7 @@ async function SharedBinder({ params, searchParams }: Props) {
 
   const user = await getCurrentUser();
   const mine = user ? (await getVisibleBinder(binder.id))?.owner_id === user.id : false;
-  const requested = Number.parseInt(String((await searchParams).page ?? "1"), 10);
-  const page = Number.isInteger(requested) ? Math.min(Math.max(requested, 1), binder.page_count) : 1;
+  const position = parseBookPosition((await searchParams).page, binder.page_count);
 
   return (
     <div className="space-y-5">
@@ -59,7 +59,15 @@ async function SharedBinder({ params, searchParams }: Props) {
         pageCount={binder.page_count}
         ownerUsername={binder.owner_username}
       />
-      <BinderBook pockets={binder.pockets} pageCount={binder.page_count} coverColor={binder.cover_color} slots={binder.slots} initialPage={page - 1} />
+      <BinderBook
+        pockets={binder.pockets}
+        pageCount={binder.page_count}
+        coverColor={binder.cover_color}
+        coverDesign={binder.cover_design}
+        name={binder.name}
+        slots={binder.slots}
+        initialPosition={position}
+      />
     </div>
   );
 }

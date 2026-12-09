@@ -5,6 +5,7 @@ interface BinderTileProps {
   href: string;
   name: string;
   coverColor: string;
+  coverDesign?: string;
   cardCount: number;
   capacity: number;
   pockets: number;
@@ -14,10 +15,10 @@ interface BinderTileProps {
 }
 
 /** A closed binder in a grid, linking to it. */
-export function BinderTile({ href, name, coverColor, cardCount, capacity, pockets, byline, isPublic }: BinderTileProps) {
+export function BinderTile({ href, name, coverColor, coverDesign, cardCount, capacity, pockets, byline, isPublic }: BinderTileProps) {
   return (
     <Link href={href} className="group block rounded-lg outline-offset-4">
-      <BinderCover color={coverColor}>
+      <BinderCover color={coverColor} design={coverDesign}>
         {isPublic && (
           <span className="absolute right-[8%] top-[6%] rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
             Public

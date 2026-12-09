@@ -30,13 +30,13 @@ export type Pockets = (typeof POCKET_LAYOUTS)[number]["pockets"];
 
 /** Cover colours: swatch for the UI, matching the database's allowed values. */
 export const COVER_COLORS = [
-  { code: "black", label: "Black", swatch: "#1d1f24" },
-  { code: "red", label: "Red", swatch: "#b3261e" },
-  { code: "blue", label: "Blue", swatch: "#1f4fb4" },
-  { code: "green", label: "Green", swatch: "#1e7a46" },
-  { code: "purple", label: "Purple", swatch: "#6b3fb0" },
-  { code: "yellow", label: "Yellow", swatch: "#d9a514" },
-  { code: "white", label: "White", swatch: "#e9e6df" },
+  { code: "black", label: "Black", swatch: "#1d1f24", etch: "#50545e" },
+  { code: "red", label: "Red", swatch: "#b3261e", etch: "#6b140f" },
+  { code: "blue", label: "Blue", swatch: "#1f4fb4", etch: "#112d68" },
+  { code: "green", label: "Green", swatch: "#1e7a46", etch: "#0e4527" },
+  { code: "purple", label: "Purple", swatch: "#6b3fb0", etch: "#3b2166" },
+  { code: "yellow", label: "Yellow", swatch: "#d9a514", etch: "#87620a" },
+  { code: "white", label: "White", swatch: "#e9e6df", etch: "#a39c8f" },
 ] as const;
 export type CoverColor = (typeof COVER_COLORS)[number]["code"];
 
@@ -76,6 +76,42 @@ export function sleeveColor(code: string): string {
 export function sleeveLabel(code: string): string {
   return SLEEVES.find((s) => s.code === code)?.label ?? code;
 }
+/** Laser-etched cover designs (drawings: components/binders/cover-emblem.tsx). Matches the database. */
+export const COVER_DESIGNS = [
+  { code: "none", label: "Plain" },
+  { code: "flame", label: "Flame" },
+  { code: "water", label: "Water" },
+  { code: "leaf", label: "Leaf" },
+  { code: "bolt", label: "Lightning" },
+  { code: "psychic", label: "Psychic" },
+  { code: "moon", label: "Moon" },
+  { code: "peaks", label: "Peaks" },
+  { code: "star", label: "Star" },
+] as const;
+export type CoverDesign = (typeof COVER_DESIGNS)[number]["code"];
+export const DEFAULT_COVER_DESIGN: CoverDesign = "none";
+
+export function parseCoverDesign(value: unknown): CoverDesign | null {
+  return COVER_DESIGNS.find((d) => d.code === value)?.code ?? null;
+}
+
+/** The colour a laser burns into this cover's leather. */
+export function coverEtch(code: string): string {
+  return COVER_COLORS.find((c) => c.code === code)?.etch ?? COVER_COLORS[0].etch;
+}
+
+/**
+ * Where the open binder is: -1 is the closed front cover, 0 to pageCount - 1
+ * are pages, pageCount is the closed back cover. From the `page` search param:
+ * none means the front cover, "back" the back cover, a number that page.
+ */
+export function parseBookPosition(value: unknown, pageCount: number): number {
+  if (value === undefined || value === null || value === "") return -1;
+  if (value === "back") return pageCount;
+  const n = Number.parseInt(String(value), 10);
+  return Number.isInteger(n) ? Math.min(Math.max(n, 1), pageCount) - 1 : -1;
+}
+
 export function coverSwatch(code: string): string {
   return COVER_COLORS.find((c) => c.code === code)?.swatch ?? COVER_COLORS[0].swatch;
 }

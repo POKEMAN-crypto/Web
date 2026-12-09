@@ -16,9 +16,20 @@ import { createPortal } from "react-dom";
 import { CardImage } from "@/components/cards/card-image";
 import { CardSleeve } from "@/components/cards/card-sleeve";
 import { foilFor } from "@/lib/cards/foil";
-import { conditionLabel, coverSwatch, variantLabel } from "@/lib/binders/model";
+import { CoverEmblem } from "@/components/binders/cover-emblem";
+import { conditionLabel, coverEtch, coverSwatch, variantLabel } from "@/lib/binders/model";
 import type { FilledSlot } from "@/lib/binders/queries";
 import { clearSlot, moveCard, putCard } from "../actions";
+import {
+  FRONT_COVER,
+  positionLabel,
+  positionOfSpread,
+  singleFace,
+  spreadCount,
+  spreadFace,
+  spreadOf,
+  type Face,
+} from "./book-layout";
 import { CardInspector } from "./card-inspector";
 import { SlotEditor, type PocketRef } from "./slot-editor";
 import { CardDragContext, samePocket, useCardDrag, useCardDragContext, type CardDragState } from "./use-card-drag";
@@ -33,9 +44,17 @@ interface BinderBookProps {
   pockets: number;
   pageCount: number;
   coverColor: string;
+  coverDesign: string;
+  name: string;
   slots: FilledSlot[];
-  /** 0-based page to open at. */
-  initialPage: number;
+  /** Where to open: -1 the front cover, a 0-based page, or pageCount for the back cover (see book-layout). */
+  initialPosition: number;
+}
+
+interface CoverInfo {
+  color: string;
+  design: string;
+  name: string;
 }
 
 /**
@@ -43,9 +62,10 @@ interface BinderBookProps {
  * spine; narrow screens show one page that turns from its left edge. Both are
  * rendered and CSS shows one, so the server HTML matches every screen size.
  */
-export function BinderBook({ binderId, pockets, pageCount, coverColor, slots, initialPage }: BinderBookProps) {
+export function BinderBook({ binderId, pockets, pageCount, coverColor, coverDesign, name, slots, initialPosition }: BinderBookProps) {
   const editable = binderId !== undefined;
-  const [page, setPage] = useState(() => Math.min(Math.max(initialPage, 0), pageCount - 1));
+  const [position, setPosition] = useState(() => Math.min(Math.max(initialPosition, FRONT_COVER), pageCount));
+  const cover = useMemo<CoverInfo>(() => ({ color: coverColor, design: coverDesign, name }), [coverColor, coverDesign, name]);
   const [active, setActive] = useState<{ pocket: PocketRef; mode: "inspect" | "edit" } | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [, startTransition] = useTransition();
@@ -56,11 +76,15 @@ export function BinderBook({ binderId, pockets, pageCount, coverColor, slots, in
   const bySlot = useMemo<SlotMap>(() => new Map(shownSlots.map((s) => [key(s), s])), [shownSlots]);
   const activeFilled = active ? (bySlot.get(key(active.pocket)) ?? null) : null;
 
-  const goToPage = useCallback((p: number) => {
-    setPage(p);
-    // Keeps the page in the URL (shareable, survives reload) without a server round trip.
-    window.history.replaceState(null, "", `?page=${p + 1}`);
-  }, []);
+  const goTo = useCallback(
+    (p: number) => {
+      setPosition(p);
+      // Keeps the page in the URL (shareable, survives reload) without a server round trip.
+      const url = p < 0 ? window.location.pathname : `?page=${p >= pageCount ? "back" : p + 1}`;
+      window.history.replaceState(null, "", url);
+    },
+    [pageCount],
+  );
 
   const openPocket = useCallback<OpenPocket>(
     (pocket) => setActive({ pocket, mode: bySlot.has(key(pocket)) ? "inspect" : "edit" }),
@@ -130,15 +154,15 @@ export function BinderBook({ binderId, pockets, pageCount, coverColor, slots, in
 
   const { api: dragApi, floatRef, swingRef, isDragging } = useCardDrag({ onDrop: move, onRemove: remove, onEdge: turnFromEdge });
 
-  const shared = { pockets, pageCount, coverColor, slots: bySlot, onOpen: openPocket, editable, isDragging, registerControls };
+  const shared = { pockets, pageCount, cover, slots: bySlot, onOpen: openPocket, editable, isDragging, registerControls };
 
   return (
     <CardDragContext.Provider value={dragApi}>
       <div className="hidden lg:block">
-        <SpreadBook {...shared} page={page} onPage={goToPage} />
+        <SpreadBook {...shared} position={position} onPosition={goTo} />
       </div>
       <div className="lg:hidden">
-        <SingleBook {...shared} page={page} onPage={goToPage} />
+        <SingleBook {...shared} position={position} onPosition={goTo} />
       </div>
       <p className="mt-3 text-center text-xs text-muted">
         {editable
@@ -288,39 +312,70 @@ function FloatingCard({
 interface BookProps {
   pockets: number;
   pageCount: number;
-  coverColor: string;
+  cover: CoverInfo;
   slots: SlotMap;
   onOpen: OpenPocket;
   editable: boolean;
-  page: number;
-  onPage: (page: number) => void;
+  position: number;
+  onPosition: (position: number) => void;
   isDragging: () => boolean;
   registerControls: (mode: BookMode, controls: FlipControls) => void;
 }
 
+const pagesOn = (faces: Face[]) => faces.flatMap((f) => (f.kind === "page" ? [f.index] : []));
+
 // ---------------------------------------------------------------------------
-// Wide screens: two-page spreads. Spread s shows pages 2s (left) and 2s + 1 (right).
+// Wide screens: two-page spreads, from the closed front cover to the closed
+// back cover (face numbering: book-layout.ts).
 // ---------------------------------------------------------------------------
 
-function SpreadBook({ pockets, pageCount, coverColor, slots, onOpen, editable, page, onPage, isDragging, registerControls }: BookProps) {
-  const spreads = Math.ceil(pageCount / 2);
-  const current = Math.floor(page / 2);
-  const commit = useCallback((spread: number) => onPage(spread * 2), [onPage]);
+function SpreadBook({ pockets, pageCount, cover, slots, onOpen, editable, position, onPosition, isDragging, registerControls }: BookProps) {
+  const spreads = spreadCount(pageCount);
+  const last = spreads - 1;
+  const current = spreadOf(position, pageCount);
+  const commit = useCallback((spread: number) => onPosition(positionOfSpread(spread, pageCount)), [onPosition, pageCount]);
   const { flip, next, prev, canNext, canPrev, handlers } = usePageFlip(spreads, current, commit, isDragging);
-  useEffect(() => registerControls("spread", { next, prev }), [registerControls, next, prev]);
+  // A card held at the binder's edge turns pages, but never closes the binder.
+  useEffect(
+    () =>
+      registerControls("spread", {
+        next: () => {
+          if (current + 1 < last) next();
+        },
+        prev: () => {
+          if (current - 1 > 0) prev();
+        },
+      }),
+    [registerControls, next, prev, current, last],
+  );
 
+  const face = (n: number) => spreadFace(n, pageCount);
   const pageProps = { pockets, pageCount, slots, onOpen, editable };
   // While turning between spreads a and a+1, the left of a and the right of a+1
   // lie underneath and the sheet carries the right of a / left of a+1.
-  const underLeft = flip ? flip.a * 2 : current * 2;
-  const underRight = flip ? (flip.a + 1) * 2 + 1 : current * 2 + 1;
+  const leftNo = flip ? flip.a * 2 - 1 : current * 2 - 1;
+  const rightNo = flip ? (flip.a + 1) * 2 : current * 2;
 
-  const label = `Pages ${current * 2 + 1}–${Math.min(current * 2 + 2, pageCount)} of ${pageCount}`;
+  // Closed at either end, only the cover's half of the binder is there; it sits
+  // centred and slides over as the cover opens or the back closes.
+  const closedFront = flip ? flip.a === 0 : current === 0;
+  const closedBack = flip ? flip.a === last - 1 : current === last;
+  const shift = flip ? (flip.a === 0 ? -(1 - flip.t) : flip.a === last - 1 ? flip.t : 0) : current === 0 ? -1 : current === last ? 1 : 0;
+
+  const shown = pagesOn([face(current * 2 - 1), face(current * 2)]);
+  const label =
+    current === 0
+      ? "Front cover"
+      : current === last
+        ? "Back cover"
+        : shown.length === 2
+          ? `Pages ${shown[0] + 1}–${shown[1] + 1} of ${pageCount}`
+          : `Page ${(shown[0] ?? 0) + 1} of ${pageCount}`;
 
   return (
     <div className="space-y-4">
       <div className="binder-breakout">
-        <BookCover color={coverColor}>
+        <BookCover color={cover.color} clipLeft={closedFront} clipRight={closedBack} shift={shift}>
           <div
             {...handlers}
             role="group"
@@ -328,14 +383,20 @@ function SpreadBook({ pockets, pageCount, coverColor, slots, onOpen, editable, p
             aria-label={`${label}. Use the arrow keys or drag a page to turn it.`}
             className="relative grid touch-pan-y select-none grid-cols-2 gap-x-7 [-webkit-touch-callout:none] [perspective:2600px]"
           >
-            <PageStack side="left" pagesHidden={underLeft} />
-            <PageStack side="right" pagesHidden={pageCount - underRight - 1} />
-            <BinderPage {...pageProps} index={underLeft} side="left" interactive={!flip} />
-            <BinderPage {...pageProps} index={underRight} side="right" interactive={!flip} />
-            {flip && <SpreadLeaf flip={flip} {...pageProps} />}
+            <PageStack side="left" pagesHidden={Math.min(pageCount, leftNo - 2)} />
+            <PageStack side="right" pagesHidden={Math.min(pageCount, pageCount + 1 - rightNo)} />
+            <FaceView {...pageProps} face={face(leftNo)} side="left" interactive={!flip} cover={cover} onActivate={prev} />
+            <FaceView {...pageProps} face={face(rightNo)} side="right" interactive={!flip} cover={cover} onActivate={next} />
+            {flip && <SpreadLeaf {...pageProps} flip={flip} front={face(flip.a * 2)} back={face(flip.a * 2 + 1)} cover={cover} />}
             {flip && <TurnShadow flip={flip} />}
-            <Spine layout="center" />
-            {!flip && <Preload {...pageProps} pages={[current * 2 - 2, current * 2 - 1, current * 2 + 2, current * 2 + 3]} columns={2} />}
+            {(flip || (current !== 0 && current !== last)) && <Spine layout="center" />}
+            {!flip && (
+              <Preload
+                {...pageProps}
+                pages={pagesOn([current * 2 - 3, current * 2 - 2, current * 2 + 1, current * 2 + 2].map(face))}
+                columns={2}
+              />
+            )}
           </div>
         </BookCover>
       </div>
@@ -344,7 +405,7 @@ function SpreadBook({ pockets, pageCount, coverColor, slots, onOpen, editable, p
   );
 }
 
-function SpreadLeaf({ flip, ...pageProps }: { flip: Flip } & PageCommon) {
+function SpreadLeaf({ flip, front, back, cover, ...pageProps }: { flip: Flip; front: Face; back: Face; cover: CoverInfo } & PageCommon) {
   return (
     <div
       aria-hidden="true"
@@ -353,12 +414,16 @@ function SpreadLeaf({ flip, ...pageProps }: { flip: Flip } & PageCommon) {
       style={{ transform: `rotateY(${-180 * flip.t}deg)`, transformOrigin: `-${SPINE_HALF_PX}px 50%` }}
     >
       <div className="absolute inset-0 [backface-visibility:hidden]">
-        <BinderPage {...pageProps} index={flip.a * 2 + 1} side="right" interactive={false} />
-        <div className="absolute inset-0 rounded-r-lg bg-gradient-to-r from-black/60 to-black/10" style={{ opacity: flip.t }} />
+        <FaceView {...pageProps} face={front} side="right" interactive={false} cover={cover} />
+        {front.kind === "page" && (
+          <div className="absolute inset-0 rounded-r-lg bg-gradient-to-r from-black/60 to-black/10" style={{ opacity: flip.t }} />
+        )}
       </div>
       <div className="absolute inset-0 [backface-visibility:hidden] [transform:rotateY(180deg)]">
-        <BinderPage {...pageProps} index={(flip.a + 1) * 2} side="left" interactive={false} />
-        <div className="absolute inset-0 rounded-l-lg bg-gradient-to-l from-black/60 to-black/10" style={{ opacity: 1 - flip.t }} />
+        <FaceView {...pageProps} face={back} side="left" interactive={false} cover={cover} />
+        {back.kind === "page" && (
+          <div className="absolute inset-0 rounded-l-lg bg-gradient-to-l from-black/60 to-black/10" style={{ opacity: 1 - flip.t }} />
+        )}
       </div>
     </div>
   );
@@ -376,20 +441,35 @@ function TurnShadow({ flip }: { flip: Flip }) {
 }
 
 // ---------------------------------------------------------------------------
-// Narrow screens: one page at a time, turning from its left edge.
+// Narrow screens: one face at a time (front cover, pages, back cover), turning
+// from its left edge.
 // ---------------------------------------------------------------------------
 
-function SingleBook({ pockets, pageCount, coverColor, slots, onOpen, editable, page, onPage, isDragging, registerControls }: BookProps) {
-  const { flip, next, prev, canNext, canPrev, handlers } = usePageFlip(pageCount, page, onPage, isDragging);
-  useEffect(() => registerControls("single", { next, prev }), [registerControls, next, prev]);
+function SingleBook({ pockets, pageCount, cover, slots, onOpen, editable, position, onPosition, isDragging, registerControls }: BookProps) {
+  const units = pageCount + 2;
+  const unit = position + 1;
+  const commit = useCallback((u: number) => onPosition(u - 1), [onPosition]);
+  const { flip, next, prev, canNext, canPrev, handlers } = usePageFlip(units, unit, commit, isDragging);
+  useEffect(
+    () =>
+      registerControls("single", {
+        next: () => {
+          if (unit + 1 < units - 1) next();
+        },
+        prev: () => {
+          if (unit - 1 > 0) prev();
+        },
+      }),
+    [registerControls, next, prev, unit, units],
+  );
   const pageProps = { pockets, pageCount, slots, onOpen, editable };
-  const under = flip ? flip.a + 1 : page;
-  const label = `Page ${page + 1} of ${pageCount}`;
+  const under = singleFace(flip ? flip.a + 1 : unit, pageCount);
+  const label = positionLabel(position, pageCount);
 
   return (
     <div className="space-y-4">
       <div className="mx-auto max-w-[600px]">
-        <BookCover color={coverColor} single>
+        <BookCover color={cover.color} single>
           <div
             {...handlers}
             role="group"
@@ -397,7 +477,14 @@ function SingleBook({ pockets, pageCount, coverColor, slots, onOpen, editable, p
             aria-label={`${label}. Swipe or use the arrow keys to turn the page.`}
             className="relative touch-pan-y select-none overflow-hidden rounded-lg [-webkit-touch-callout:none] [perspective:1800px]"
           >
-            <BinderPage {...pageProps} index={under} side="single" interactive={!flip} />
+            <FaceView
+              {...pageProps}
+              face={under}
+              side="single"
+              interactive={!flip}
+              cover={cover}
+              onActivate={under.kind === "back" ? prev : next}
+            />
             {flip && (
               <div
                 aria-hidden="true"
@@ -405,18 +492,107 @@ function SingleBook({ pockets, pageCount, coverColor, slots, onOpen, editable, p
                 style={{ transform: `rotateY(${-180 * flip.t}deg)` }}
               >
                 <div className="absolute inset-0 [backface-visibility:hidden]">
-                  <BinderPage {...pageProps} index={flip.a} side="single" interactive={false} />
+                  <FaceView {...pageProps} face={singleFace(flip.a, pageCount)} side="single" interactive={false} cover={cover} />
                   <div className="absolute inset-0 rounded-lg bg-gradient-to-r from-black/50 to-transparent" style={{ opacity: flip.t * 1.5 }} />
                 </div>
                 <div className="absolute inset-0 rounded-lg bg-[#121419] [backface-visibility:hidden] [transform:rotateY(180deg)]" />
               </div>
             )}
-            {!flip && <Preload {...pageProps} pages={[page - 1, page + 1]} columns={1} />}
+            {!flip && <Preload {...pageProps} pages={pagesOn([singleFace(unit - 1, pageCount), singleFace(unit + 1, pageCount)])} columns={1} />}
           </div>
           <Spine layout="edge" />
         </BookCover>
       </div>
       <BookNav label={label} onPrev={prev} onNext={next} canPrev={canPrev} canNext={canNext} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Covers
+// ---------------------------------------------------------------------------
+
+type Side = "left" | "right" | "single";
+
+/** One side of the open binder: a page, a cover, the inside of a cover, or nothing. */
+function FaceView({
+  face,
+  side,
+  interactive,
+  cover,
+  onActivate,
+  ...pageProps
+}: PageCommon & { face: Face; side: Side; interactive: boolean; cover: CoverInfo; onActivate?: () => void }) {
+  if (face.kind === "page") return <BinderPage {...pageProps} index={face.index} side={side} interactive={interactive} />;
+  return (
+    <div className="relative">
+      <PageGhost pockets={pageProps.pockets} side={side} />
+      {face.kind !== "none" && <CoverPanel kind={face.kind} side={side} cover={cover} onActivate={interactive ? onActivate : undefined} />}
+    </div>
+  );
+}
+
+/** Takes up exactly the room of a page, so covers are as big as pages. */
+function PageGhost({ pockets, side }: { pockets: number; side: Side }) {
+  return (
+    <div aria-hidden="true" className={`invisible @container px-[5%] pb-2 pt-[5%] ${side === "left" ? "pr-[7%]" : "pl-[7%]"}`}>
+      <div className={`grid gap-[2.6cqw] ${pockets === 12 ? "grid-cols-4" : "grid-cols-3"}`}>
+        {Array.from({ length: pockets }, (_, i) => (
+          <span key={i} className="block p-[4%]">
+            <span className="block aspect-[63/88]" />
+          </span>
+        ))}
+      </div>
+      <p className="mt-2 text-[11px]">&nbsp;</p>
+    </div>
+  );
+}
+
+// On wide screens a cover reaches past the page to the binder's outer edges
+// (the p-7 padding) and to the middle of the spine.
+const PANEL_INSET: Record<Side, string> = {
+  left: "-28px -14px -28px -28px",
+  right: "-28px -28px -28px -14px",
+  single: "0",
+};
+const PANEL_ROUND: Record<Side, string> = {
+  left: "rounded-l-[22px] rounded-r-md",
+  right: "rounded-r-[22px] rounded-l-md",
+  single: "rounded-lg",
+};
+
+/** The leather of a cover: the front with its etched design and name, the plain back, or the inside. */
+function CoverPanel({ kind, side, cover, onActivate }: { kind: "front" | "back" | "lining"; side: Side; cover: CoverInfo; onActivate?: () => void }) {
+  const swatch = coverSwatch(cover.color);
+  const style = {
+    inset: PANEL_INSET[side],
+    backgroundColor: kind === "lining" ? `color-mix(in srgb, ${swatch} 80%, black)` : swatch,
+    "--cover": swatch,
+    "--etch": coverEtch(cover.color),
+  } as CSSProperties;
+  return (
+    <div style={style} className={`leather absolute z-[1] ${PANEL_ROUND[side]}`}>
+      {/* On phones the binder's own stitching already runs around the cover. */}
+      {side !== "single" && <div aria-hidden="true" className="leather-stitch" />}
+      {kind === "front" && (
+        <div aria-hidden="true" className="absolute inset-0 flex flex-col items-center justify-center gap-[6%] px-[14%] text-center">
+          <CoverEmblem design={cover.design} className="w-[46%]" />
+          <p className="cover-etch-text line-clamp-2 text-[clamp(11px,1.4vw,17px)] font-semibold uppercase tracking-[0.22em]">{cover.name}</p>
+        </div>
+      )}
+      {kind === "back" && <CoverEmblem design={cover.design} className="absolute bottom-[9%] left-1/2 w-[15%] -translate-x-1/2 opacity-80" />}
+      {kind !== "lining" && side !== "single" && (
+        <div aria-hidden="true" className={`binder-spine absolute inset-y-0 w-7 ${side === "right" ? "left-0 rounded-l-md" : "right-0 rounded-r-md"}`} />
+      )}
+      {onActivate && (
+        <button
+          type="button"
+          onClick={onActivate}
+          className="absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-focus"
+        >
+          <span className="sr-only">{kind === "back" ? "Open the binder at the last page" : "Open the binder"}</span>
+        </button>
+      )}
     </div>
   );
 }
@@ -578,13 +754,34 @@ function Pocket({ page, slot, filled, interactive, editable, onOpen }: PocketPro
 /** Width of the leather spine between the two pages of a spread (gap-x-7). */
 const SPINE_HALF_PX = 14;
 
-/** Soft leather cover with stitching (styles: .leather in globals.css). */
-function BookCover({ color, single = false, children }: { color: string; single?: boolean; children: ReactNode }) {
+/**
+ * The open binder's leather (styles: .leather in globals.css). Closed at the
+ * front or back, half of it is clipped away and the whole binder shifted by
+ * `shift` quarters of its width, so the closed binder sits centred.
+ */
+function BookCover({
+  color,
+  single = false,
+  clipLeft = false,
+  clipRight = false,
+  shift = 0,
+  children,
+}: {
+  color: string;
+  single?: boolean;
+  clipLeft?: boolean;
+  clipRight?: boolean;
+  shift?: number;
+  children: ReactNode;
+}) {
   const swatch = coverSwatch(color);
-  const style = { backgroundColor: swatch, "--cover": swatch } as CSSProperties;
+  const style = { "--cover": swatch, "--etch": coverEtch(color), transform: shift ? `translateX(${shift * 25}%)` : undefined } as CSSProperties;
+  const clip = clipLeft || clipRight ? `inset(-60px ${clipRight ? "50%" : "-60px"} -60px ${clipLeft ? "50%" : "-60px"})` : undefined;
   return (
-    <div data-binder-area="" style={style} className={`leather binder-open relative rounded-[22px] p-4 sm:p-7 ${single ? "pl-9 sm:pl-11" : ""}`}>
-      <div aria-hidden="true" className="leather-stitch" />
+    <div data-binder-area="" style={style} className={`relative p-4 sm:p-7 ${single ? "pl-9 sm:pl-11" : ""}`}>
+      <div aria-hidden="true" style={{ backgroundColor: swatch, clipPath: clip }} className="leather binder-open pointer-events-none absolute inset-0 rounded-[22px]">
+        <div className="leather-stitch" />
+      </div>
       {children}
     </div>
   );

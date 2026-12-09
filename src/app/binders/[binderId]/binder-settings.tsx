@@ -2,18 +2,28 @@
 
 import { useCallback, useId, useState, useTransition } from "react";
 import { Modal } from "@/components/ui/modal";
-import { BINDER_NAME_MAX, COVER_COLORS, MAX_PAGE_COUNT, PAGES_PER_ADD } from "@/lib/binders/model";
+import { CoverDesignPicker } from "@/components/binders/cover-design-picker";
+import {
+  BINDER_NAME_MAX,
+  COVER_COLORS,
+  DEFAULT_COVER_DESIGN,
+  MAX_PAGE_COUNT,
+  PAGES_PER_ADD,
+  parseCoverDesign,
+  type CoverDesign,
+} from "@/lib/binders/model";
 import { addPages, deleteBinder, updateBinder, type ActionResult } from "../actions";
 
 interface BinderSettingsProps {
   binderId: string;
   name: string;
   coverColor: string;
+  coverDesign: string;
   pageCount: number;
   cardCount: number;
 }
 
-export function BinderSettings({ binderId, name, coverColor, pageCount, cardCount }: BinderSettingsProps) {
+export function BinderSettings({ binderId, name, coverColor, coverDesign, pageCount, cardCount }: BinderSettingsProps) {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [pagesError, setPagesError] = useState<string | null>(null);
@@ -47,7 +57,7 @@ export function BinderSettings({ binderId, name, coverColor, pageCount, cardCoun
       )}
       {open && (
         <Modal title="Edit binder" onClose={close}>
-          <EditForm binderId={binderId} name={name} coverColor={coverColor} cardCount={cardCount} onDone={close} />
+          <EditForm binderId={binderId} name={name} coverColor={coverColor} coverDesign={coverDesign} cardCount={cardCount} onDone={close} />
         </Modal>
       )}
     </div>
@@ -58,11 +68,13 @@ function EditForm({
   binderId,
   name,
   coverColor,
+  coverDesign,
   cardCount,
   onDone,
 }: Omit<BinderSettingsProps, "pageCount"> & { onDone: () => void }) {
   const [draftName, setDraftName] = useState(name);
   const [color, setColor] = useState(coverColor);
+  const [design, setDesign] = useState<CoverDesign>(parseCoverDesign(coverDesign) ?? DEFAULT_COVER_DESIGN);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -83,7 +95,7 @@ function EditForm({
         className="space-y-5"
         onSubmit={(e) => {
           e.preventDefault();
-          run(() => updateBinder(binderId, { name: draftName, coverColor: color }));
+          run(() => updateBinder(binderId, { name: draftName, coverColor: color, coverDesign: design }));
         }}
       >
         <div className="space-y-1.5">
@@ -122,6 +134,7 @@ function EditForm({
             ))}
           </div>
         </fieldset>
+        <CoverDesignPicker value={design} color={color} onChange={setDesign} />
         {error && (
           <p role="alert" className="text-sm text-danger">
             {error}
