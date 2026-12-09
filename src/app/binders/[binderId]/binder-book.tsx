@@ -33,6 +33,7 @@ import {
   type Face,
 } from "./book-layout";
 import { CardInspector } from "./card-inspector";
+import { FillMasterSet } from "./fill-master-set";
 import { SlotEditor, type PocketRef } from "./slot-editor";
 import { CardDragContext, samePocket, useCardDrag, useCardDragContext, type CardDragState } from "./use-card-drag";
 import { usePageFlip, type Flip } from "./use-page-flip";
@@ -216,7 +217,8 @@ export function BinderBook({
 
   return (
     <CardDragContext.Provider value={dragApi}>
-      {locked && <GoalMeter have={shownSlots.length} need={targets.length} className="mx-auto mb-5 max-w-md" />}
+      {locked && <GoalMeter have={shownSlots.length} need={targets.length} className={`mx-auto max-w-md ${editable && !complete ? "mb-2" : "mb-5"}`} />}
+      {locked && binderId && !complete && <FillMasterSet binderId={binderId} missing={targets.length - shownSlots.length} />}
       {complete && !completeOnOpen && !celebrated && (
         <div role="status" className="mx-auto mb-5 flex max-w-md items-center gap-3 rounded-xl border border-[#c9a227]/50 bg-[#c9a227]/10 px-4 py-3 text-sm">
           <BadgeStar className="h-8 w-8 shrink-0" />

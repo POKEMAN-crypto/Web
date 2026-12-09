@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import {
+  DEFAULT_CONDITION,
   DEFAULT_PAGE_COUNT,
   MAX_PAGE_COUNT,
   PAGES_PER_ADD,
@@ -313,6 +314,48 @@ export async function startMasterSet(setIdInput: string, returnTo: string): Prom
   const { data, error } = await db.rpc("start_master_set", { p_set_id: setId });
   if (error) return { ok: false, error: userMessage(error, "Couldn't start the Master Set. Please try again.") };
   redirect(`/binders/${data}`);
+}
+
+/**
+ * Puts every missing card of a Master Set binder in its pocket, Near Mint in a clear sleeve,
+ * as one insert: it all goes in or nothing does. Filled pockets are left alone.
+ */
+export async function fillMasterSet(binderIdInput: string): Promise<ActionResult> {
+  const binderId = parseBinderId(binderIdInput);
+  if (!binderId) return { ok: false, error: "Binder not found." };
+  await requireUser(`/binders/${binderId}`);
+  const db = await userDb();
+
+  // A Master Set has at most 200 pages of 9 pockets, so both lists fit in two reads.
+  const read = async <T,>(query: (from: number) => PromiseLike<{ data: T[] | null; error: DbError | null }>) => {
+    const rows: T[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await query(from);
+      if (error || !data) return null;
+      rows.push(...data);
+      if (data.length < 1000) return rows;
+    }
+  };
+  const [targets, filled] = await Promise.all([
+    read((from) =>
+      db.from("binder_targets").select("page, slot, card_id, variant").eq("binder_id", binderId).order("page").order("slot").range(from, from + 999),
+    ),
+    read((from) => db.from("binder_slots").select("page, slot").eq("binder_id", binderId).order("page").order("slot").range(from, from + 999)),
+  ]);
+  if (!targets || !filled) return { ok: false, error: "Couldn't fill the binder. Please try again." };
+  if (targets.length === 0) return { ok: false, error: "Only Master Set binders can be filled." };
+
+  const taken = new Set(filled.map((s) => `${s.page}:${s.slot}`));
+  const missing = targets
+    .filter((t) => !taken.has(`${t.page}:${t.slot}`))
+    .map((t) => ({ binder_id: binderId, page: t.page, slot: t.slot, card_id: t.card_id, variant: t.variant, condition: DEFAULT_CONDITION }));
+  if (missing.length > 0) {
+    // ignoreDuplicates: a pocket filled meanwhile (another tab) keeps its card.
+    const { error } = await db.from("binder_slots").upsert(missing, { onConflict: "binder_id,page,slot", ignoreDuplicates: true });
+    if (error) return { ok: false, error: userMessage(error, "Couldn't fill the binder. Please try again.") };
+  }
+  refresh();
+  return { ok: true };
 }
 
 /** Moves a badge on a binder's cover; x and y are fractions of the cover. */

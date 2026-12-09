@@ -63,7 +63,8 @@ The catalogue is read-only for app users (row-level security); only the import s
   `start_master_set`, which makes a binder named after the set with one pocket per version of every card
   (normal, holo, reverse holo, 1st edition, as the catalogue lists them), in set-number order. Missing cards
   show in grey; a pocket takes only its own card and version (database trigger), so progress is filled pockets
-  out of targets. Which versions were printed is worked out at import time (`scripts/printed-versions.mjs`)
+  out of targets. "Fill all missing cards" (`fillMasterSet`) puts every missing card in its pocket, Near Mint,
+  in one insert. Which versions were printed is worked out at import time (`scripts/printed-versions.mjs`)
   from TCGplayer's listings and TCGdex's detailed versions, because TCGdex's plain flags include promo-only
   versions and miss most XY / Sun & Moon reverse holos. Pattern reverses (Poké Ball, Master Ball, Energy)
   count as one reverse. A Master Set keeps the list it was started with; re-run the import before starting
