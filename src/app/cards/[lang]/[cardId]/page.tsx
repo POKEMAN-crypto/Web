@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
-import { CardImage } from "@/components/cards/card-image";
+import { HoloCard } from "@/components/cards/holo-card";
+import { foilFor } from "@/lib/cards/foil";
 import { LANG_LABELS, cardImageUrl, parseLang, setsIndexLabel } from "@/lib/catalogue/constants";
 import { getCard } from "@/lib/catalogue/queries";
 
@@ -74,14 +75,13 @@ async function CardContent({ params }: Pick<Props, "params">) {
 
       <div className="grid gap-8 md:grid-cols-[minmax(0,360px)_1fr] lg:grid-cols-[minmax(0,420px)_1fr]">
         <div className="mx-auto w-full max-w-[360px] md:max-w-none">
-          <CardImage
+          <HoloCard
             imageUrl={card.image_url}
             imageSource={card.image_source}
             alt={card.display_name}
-            quality="high"
+            foil={foilFor(card)}
             loading="lcp"
             sizes="(min-width: 1024px) 420px, (min-width: 768px) 360px, 90vw"
-            className="shadow-2xl shadow-black/60"
           />
         </div>
 

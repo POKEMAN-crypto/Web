@@ -96,20 +96,3 @@ export function parseIndex(value: unknown, max: number): number | null {
   const n = typeof value === "number" ? value : Number(value);
   return Number.isInteger(n) && n >= 0 && n < max ? n : null;
 }
-
-// ---------------------------------------------------------------------------
-// Pages and spreads: pages are shown two at a time, like an open binder.
-// ---------------------------------------------------------------------------
-
-/** 1-based spread number for a 1-based page number. */
-export function spreadForPage(page: number): number {
-  return Math.floor((page - 1) / 2) + 1;
-}
-export function spreadCount(pageCount: number): number {
-  return Math.ceil(pageCount / 2);
-}
-/** 0-based page indexes shown on a 1-based spread. */
-export function pagesOfSpread(spread: number, pageCount: number): number[] {
-  const first = (spread - 1) * 2;
-  return [first, first + 1].filter((p) => p < pageCount);
-}

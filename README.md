@@ -49,3 +49,7 @@ The catalogue is read-only for app users (row-level security); only the import s
 - **Binders** (`binders`, `binder_slots`): private to their owner (row-level security). 9- or 12-pocket pages,
   20 pages to start, up to 200. Each filled pocket stores a card, its condition (Cardmarket scale MT–PO) and its
   variant; the database rejects pockets outside the binder and variants the card doesn't come in.
+- **Binder view:** a two-page spread on wide screens, one page on phones. Pages turn by drag/swipe, the Prev/Next
+  buttons or the arrow keys (`use-page-flip.ts`); all of a binder's filled pockets load at once so turning needs no
+  request. Clicking a card opens the inspector: tilt with mouse or finger, with a foil effect chosen from the copy's
+  variant and the card's rarity (`src/lib/cards/foil.ts`, styles under `.holo-card` in `globals.css`).

@@ -17,6 +17,7 @@ export interface SlotCard {
   rarity: string | null;
   image_url: string | null;
   image_source: string;
+  set_name: string | null;
   has_normal: boolean;
   has_holo: boolean;
   has_reverse: boolean;
@@ -58,18 +59,33 @@ export async function getMyBinder(binderId: string): Promise<BinderSummary | nul
 }
 
 const SLOT_CARD_FIELDS =
-  "id, display_name, name, rarity, image_url, image_source, has_normal, has_holo, has_reverse, has_first_edition";
+  "id, display_name, name, rarity, image_url, image_source, has_normal, has_holo, has_reverse, has_first_edition, set:card_sets(name)";
 
-/** Filled slots on the given 0-based pages of a binder. */
-export async function getSlotsForPages(binderId: string, pages: number[]): Promise<FilledSlot[]> {
-  if (pages.length === 0) return [];
+// PostgREST returns at most 1000 rows per request; a full 12-pocket binder of
+// 200 pages holds 2400, so read in pages.
+const ROWS_PER_REQUEST = 1000;
+
+/**
+ * Every filled pocket of a binder, so the client can turn pages without a
+ * round trip. Bounded by the binder's size (at most 200 pages × 12 pockets).
+ */
+export async function getAllSlots(binderId: string): Promise<FilledSlot[]> {
   const db = await userDb();
-  const { data, error } = await db
-    .from("binder_slots")
-    .select(`page, slot, condition, variant, card:cards(${SLOT_CARD_FIELDS})`)
-    .eq("binder_id", binderId)
-    .in("page", pages);
-  if (error) throw new Error(`Loading binder pages failed: ${error.message}`);
-
-  return data.flatMap(({ card, ...slot }) => (card ? [{ ...slot, card }] : []));
+  const slots: FilledSlot[] = [];
+  for (let from = 0; ; from += ROWS_PER_REQUEST) {
+    const { data, error } = await db
+      .from("binder_slots")
+      .select(`page, slot, condition, variant, card:cards(${SLOT_CARD_FIELDS})`)
+      .eq("binder_id", binderId)
+      .order("page")
+      .order("slot")
+      .range(from, from + ROWS_PER_REQUEST - 1);
+    if (error) throw new Error(`Loading binder pages failed: ${error.message}`);
+    for (const { card, ...slot } of data) {
+      if (!card) continue;
+      const { set, ...rest } = card;
+      slots.push({ ...slot, card: { ...rest, set_name: set?.name ?? null } });
+    }
+    if (data.length < ROWS_PER_REQUEST) return slots;
+  }
 }
