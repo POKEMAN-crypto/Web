@@ -13,7 +13,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { buildDisplayName, normalizeNumber, normalizeText } from "../src/lib/catalogue/normalize.mjs";
-import { printedVersions } from "./printed-versions.mjs";
+import { printedVersions, reverseStats } from "./printed-versions.mjs";
 
 const API = "https://api.tcgdex.net/v2";
 const LANGS = ["en", "ja"];
@@ -180,8 +180,9 @@ function buildSetRow(lang, set, overrides) {
  * @param {string} lang
  * @param {ReturnType<typeof buildSetRow>} setRow
  * @param {any} card
+ * @param {ReturnType<typeof import("./printed-versions.mjs").reverseStats>} stats the card's set (see printedVersions)
  */
-function buildCardRow(lang, setRow, card) {
+function buildCardRow(lang, setRow, card, stats) {
   const localId = String(card.localId);
   return {
     id: `${lang}:${card.id}`,
@@ -201,7 +202,7 @@ function buildCardRow(lang, setRow, card) {
     hp: toInt(card.hp),
     types: Array.isArray(card.types) ? card.types : null,
     dex_ids: Array.isArray(card.dexId) ? card.dexId.map(toInt).filter((n) => n !== null) : null,
-    ...printedVersions(lang, card),
+    ...printedVersions(lang, card, { releaseDate: setRow.release_date, stats }),
     cardmarket_id: thirdPartyId(card, "cardmarket"),
     tcgplayer_id: thirdPartyId(card, "tcgplayer"),
     image_url: card.image ?? null,
@@ -370,7 +371,8 @@ async function main() {
           return null;
         }
       });
-      for (const card of cards) if (card) cardRows.push(buildCardRow(lang, setRow, card));
+      const stats = reverseStats(cards);
+      for (const card of cards) if (card) cardRows.push(buildCardRow(lang, setRow, card, stats));
       done++;
       process.stdout.write(`\r[${lang}] sets ${done}/${sets.length}  cards ${cardRows.length}   `);
     }

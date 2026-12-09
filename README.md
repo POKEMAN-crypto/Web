@@ -77,7 +77,10 @@ The catalogue is read-only for app users (row-level security); only the import s
   out of targets. "Fill all missing cards" (`fillMasterSet`) puts every missing card in its pocket, Near Mint,
   in one insert. Which versions were printed is worked out at import time (`scripts/printed-versions.mjs`)
   from TCGplayer's listings and TCGdex's detailed versions, because TCGdex's plain flags include promo-only
-  versions and miss most XY / Sun & Moon reverse holos. Pattern reverses (Poké Ball, Master Ball, Energy)
+  versions and miss most XY / Sun & Moon reverse holos. Sets before Legendary Collection (May 2002) get no
+  reverse holos (except six Southern Islands cards both sources list); cards TCGplayer doesn't list inherit a
+  reverse when nearly all listed cards of their rarity in the set have one (not basic Energy, Pokémon-ex/EX/GX/V,
+  Gold or Prism Stars, or numbered subsets such as RC or TG). Pattern reverses (Poké Ball, Master Ball, Energy)
   count as one reverse. A Master Set keeps the list it was started with; re-run the import before starting
   new ones if the rule changes.
 - **Badges** (`badges`, `user_badges`, `binder_badges`): completing a Master Set earns a Master Set Star,

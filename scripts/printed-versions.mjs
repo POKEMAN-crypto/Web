@@ -12,6 +12,14 @@
 //   2. TCGdex's detailed versions (variants_detailed), ignoring promo foils and
 //      stamps: adds those 1st Editions and pattern reverses back.
 //   3. The plain flags: only for cards neither of the above describes.
+// Then two set-level corrections, using the set's release date and its other cards:
+//   - Reverse holos began with Legendary Collection (May 2002). Earlier sets get
+//     none, unless TCGplayer and TCGdex both list one (six Southern Islands cards).
+//   - A card TCGplayer doesn't list at all (common in some EX-era sets, Generations,
+//     Hidden Fates) gets a reverse when nearly every listed card of its rarity in
+//     the set has one, unless it's a kind of card never printed as a reverse:
+//     basic Energy, Pokémon-ex/EX/GX/V..., Gold Stars, Prism Stars, and numbered
+//     subsets such as Radiant Collection or Trainer Gallery.
 
 /** Foil patterns that never came in booster packs. */
 const PROMO_FOILS = new Set(["cosmos", "league", "player-reward", "professor-program", "mirror", "starlight"]);
@@ -58,12 +66,72 @@ function detailedVersions(card) {
   return { versions, patternOnlyReverse: patternReverse && !plainReverse };
 }
 
+/** First day of Legendary Collection, the first English set with reverse holos. */
+const FIRST_REVERSE_SET = "2002-05-24";
+/** Share of a rarity's listed cards that must have a reverse before an unlisted one inherits it. */
+const INHERIT_SHARE = 0.9;
+/** Card kinds never printed as a reverse holo. */
+const NO_REVERSE_NAME = /\b(ex|EX|GX|V|VMAX|VSTAR|BREAK|LV\.X|Prime|LEGEND)\b|☆|◇|\bStar\b/;
+/** Numbered subsets (Radiant Collection, Shiny Legends, Trainer/Galarian Gallery, Shiny Vault...) and alternate entries. */
+const SUBSET_NUMBER = /^[A-Za-z]+\d|\d[a-z]$/;
+
+/**
+ * How often each rarity in a set has a reverse holo, among cards TCGplayer lists.
+ * @param {any[]} cards
+ * @returns {Map<string, { listed: number, reverse: number }>}
+ */
+export function reverseStats(cards) {
+  const stats = new Map();
+  for (const card of cards) {
+    const listing = card?.pricing?.tcgplayer;
+    if (!listing || typeof listing !== "object") continue;
+    const key = card.rarity ?? "";
+    const s = stats.get(key) ?? { listed: 0, reverse: 0 };
+    s.listed++;
+    if (listing["reverse-holofoil"]) s.reverse++;
+    stats.set(key, s);
+  }
+  return stats;
+}
+
+/** @param {any} card */
+function canBeReverse(card) {
+  if (card.category === "Energy" && card.energyType === "Normal") return false; // basic Energy
+  return !NO_REVERSE_NAME.test(String(card.name ?? "")) && !SUBSET_NUMBER.test(String(card.localId ?? ""));
+}
+
 /**
  * @param {string} lang
  * @param {any} card
+ * @param {{ releaseDate: string | null, stats: ReturnType<typeof reverseStats> }} [set]
  * @returns {{ has_normal: boolean, has_holo: boolean, has_reverse: boolean, has_first_edition: boolean }}
  */
-export function printedVersions(lang, card) {
+export function printedVersions(lang, card, set) {
+  const versions = baseVersions(lang, card);
+  if (lang === "en" && set?.releaseDate) {
+    const listing = card.pricing?.tcgplayer;
+    if (set.releaseDate < FIRST_REVERSE_SET) {
+      const bothList = Boolean(listing?.["reverse-holofoil"]) && detailedVersions(card).versions.has("reverse");
+      if (!bothList) versions.delete("reverse");
+    } else if (!listing && !versions.has("reverse") && canBeReverse(card)) {
+      const s = set.stats.get(card.rarity ?? "");
+      if (s && s.listed >= 3 && s.reverse / s.listed >= INHERIT_SHARE) versions.add("reverse");
+    }
+  }
+  return {
+    has_normal: versions.has("normal"),
+    has_holo: versions.has("holo"),
+    has_reverse: versions.has("reverse"),
+    has_first_edition: versions.has("first_edition"),
+  };
+}
+
+/**
+ * @param {string} lang
+ * @param {any} card
+ * @returns {Set<string>}
+ */
+function baseVersions(lang, card) {
   const detailed = detailedVersions(card);
   const listing = card.pricing?.tcgplayer;
   /** @type {Set<string>} */
@@ -82,10 +150,5 @@ export function printedVersions(lang, card) {
       [flags.normal && "normal", flags.holo && "holo", flags.reverse && "reverse", flags.firstEdition && "first_edition"].filter(Boolean),
     );
   }
-  return {
-    has_normal: versions.has("normal"),
-    has_holo: versions.has("holo"),
-    has_reverse: versions.has("reverse"),
-    has_first_edition: versions.has("first_edition"),
-  };
+  return versions;
 }
