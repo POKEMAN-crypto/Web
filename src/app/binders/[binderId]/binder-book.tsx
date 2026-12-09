@@ -463,6 +463,7 @@ const BinderPage = memo(function BinderPage({ index, side, interactive, editable
             ))}
           </ol>
           <p className="mt-2 text-center text-[11px] text-muted/70">{index + 1}</p>
+          <span aria-hidden="true" className="page-light" data-spine={side === "right" || side === "single" ? "left" : "right"} />
         </>
       ) : (
         <div className="aspect-[3/4]" />
@@ -481,7 +482,7 @@ interface PocketProps {
 }
 
 const SLEEVE =
-  "relative block w-full rounded-[5%/3.6%] bg-white/[0.035] p-[4%] ring-1 ring-inset ring-white/10";
+  "relative block w-full rounded-[5%/3.6%] bg-white/[0.035] p-[4%] shadow-[inset_0_1px_4px_rgba(0,0,0,0.6),0_1px_0_rgba(255,255,255,0.04)] ring-1 ring-inset ring-white/10";
 const SLEEVE_SHINE = (
   <span
     aria-hidden="true"
@@ -534,7 +535,7 @@ function Pocket({ page, slot, filled, interactive, editable, onOpen }: PocketPro
   const variant = filled.variant !== "normal" ? variantLabel(filled.variant) : null;
   const body = (
     <>
-      <span data-card-face="" className="holo-card block" data-foil={foil} data-static="">
+      <span data-card-face="" className="holo-card block rounded-[4.5%/3.2%] shadow-[0_2px_5px_rgba(0,0,0,0.6)]" data-foil={foil} data-static="">
         <span className="holo-card__inner block">
           <CardImage imageUrl={filled.card.image_url} imageSource={filled.card.image_source} alt="" quality="low" sizes="(min-width: 1024px) 11vw, 30vw" />
           {foil !== "none" && <span aria-hidden="true" className="holo-card__foil" />}
@@ -573,11 +574,14 @@ const SPINE_HALF_PX = 14;
 
 /** Soft leather cover with stitching (styles: .leather in globals.css). */
 function BookCover({ color, single = false, children }: { color: string; single?: boolean; children: ReactNode }) {
-  const style: CSSProperties = { backgroundColor: coverSwatch(color) };
+  const swatch = coverSwatch(color);
+  const style = { backgroundColor: swatch, "--cover": swatch } as CSSProperties;
   return (
-    <div data-binder-area="" style={style} className={`leather relative rounded-[22px] p-4 sm:p-7 ${single ? "pl-9 sm:pl-11" : ""}`}>
-      <div aria-hidden="true" className="leather-stitch" />
-      {children}
+    <div className="binder-desk">
+      <div data-binder-area="" style={style} className={`leather binder-open relative rounded-[22px] p-4 sm:p-7 ${single ? "pl-9 sm:pl-11" : ""}`}>
+        <div aria-hidden="true" className="leather-stitch" />
+        {children}
+      </div>
     </div>
   );
 }
@@ -596,12 +600,12 @@ function Spine({ layout }: { layout: "center" | "edge" }) {
 
 /** The edges of the pages not shown, so the binder looks as thick as it is. */
 function PageStack({ side, pagesHidden }: { side: "left" | "right"; pagesHidden: number }) {
-  const px = Math.min(7, Math.ceil(Math.max(0, pagesHidden) / 4));
+  const px = Math.min(10, Math.ceil(Math.max(0, pagesHidden) / 3));
   if (px === 0) return null;
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-y-1 bg-[repeating-linear-gradient(90deg,#3a3f4a_0_1px,#16181d_1px_2px)]"
+      className="pointer-events-none absolute inset-y-1 bg-[repeating-linear-gradient(90deg,#4a505c_0_1px,#16181d_1px_2px)] shadow-[0_2px_3px_rgba(0,0,0,0.5)]"
       style={side === "left" ? { width: px, left: -px, borderRadius: "6px 0 0 6px" } : { width: px, right: -px, borderRadius: "0 6px 6px 0" }}
     />
   );

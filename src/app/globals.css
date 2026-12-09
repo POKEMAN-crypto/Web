@@ -217,16 +217,177 @@ body {
   pointer-events: none;
 }
 
-/* The fold where the pages are bound into the spine. */
+/* The rounded spine the pages are bound into: dark folds either side of a lit ridge. */
 .binder-spine {
   background: linear-gradient(
     90deg,
-    rgb(0 0 0 / 0.45),
-    rgb(0 0 0 / 0.12) 30%,
-    rgb(255 255 255 / 0.05) 50%,
-    rgb(0 0 0 / 0.12) 70%,
-    rgb(0 0 0 / 0.45)
+    rgb(0 0 0 / 0.6),
+    rgb(0 0 0 / 0.15) 22%,
+    rgb(255 255 255 / 0.13) 44%,
+    rgb(255 255 255 / 0.06) 56%,
+    rgb(0 0 0 / 0.15) 78%,
+    rgb(0 0 0 / 0.6)
   );
+}
+
+/* The open binder lies on a desk, tipped away from you a little. */
+.binder-desk {
+  perspective: 2400px;
+  perspective-origin: 50% 15%;
+}
+.binder-desk > .binder-open {
+  transform: rotateX(6deg);
+  transform-origin: 50% 100%;
+}
+@media (max-width: 1023px) {
+  .binder-desk > .binder-open {
+    transform: rotateX(4deg);
+  }
+}
+/* Same as .leather, plus the cover's thickness along its front edge
+   (stacked edge lines in a darker cover colour) and its shadow on the desk. */
+.binder-open {
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.12),
+    inset 0 0 0 1px rgb(255 255 255 / 0.04),
+    inset 0 -10px 24px rgb(0 0 0 / 0.3),
+    inset 0 10px 24px rgb(255 255 255 / 0.03),
+    0 1px 0 color-mix(in srgb, var(--cover) 80%, black),
+    0 2px 0 color-mix(in srgb, var(--cover) 76%, black),
+    0 3px 0 color-mix(in srgb, var(--cover) 72%, black),
+    0 4px 0 color-mix(in srgb, var(--cover) 68%, black),
+    0 5px 0 color-mix(in srgb, var(--cover) 64%, black),
+    0 6px 0 color-mix(in srgb, var(--cover) 60%, black),
+    0 7px 0 color-mix(in srgb, var(--cover) 54%, black),
+    0 8px 0 color-mix(in srgb, var(--cover) 46%, black),
+    0 9px 2px rgb(0 0 0 / 0.55),
+    0 16px 20px -4px rgb(0 0 0 / 0.6),
+    0 44px 70px -18px rgb(0 0 0 / 0.9);
+}
+
+/* Light across an open page: it curves down into the spine (darker, cards
+   included) and catches the light just beyond the fold. */
+.page-light {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+}
+.page-light[data-spine="left"] {
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.2) 3%, rgb(0 0 0 / 0.04) 9%, rgb(255 255 255 / 0.05) 16%, transparent 34%, transparent 82%, rgb(0 0 0 / 0.16)),
+    linear-gradient(180deg, rgb(255 255 255 / 0.025), transparent 45%, rgb(0 0 0 / 0.12));
+}
+.page-light[data-spine="right"] {
+  background:
+    linear-gradient(270deg, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.2) 3%, rgb(0 0 0 / 0.04) 9%, rgb(255 255 255 / 0.05) 16%, transparent 34%, transparent 82%, rgb(0 0 0 / 0.16)),
+    linear-gradient(180deg, rgb(255 255 255 / 0.025), transparent 45%, rgb(0 0 0 / 0.12));
+}
+
+/* ---------------------------------------------------------------------------
+   Closed binder in 3D. Sizes use the tile's width (cqw), so every face lines
+   up at any size: W = 100cqw, H = 125cqw (4:5), thickness T = 14cqw.
+   --------------------------------------------------------------------------- */
+.binder-3d {
+  container-type: inline-size;
+  position: relative;
+  aspect-ratio: 4 / 5;
+  perspective: 700px;
+  /* Eye above the binder, so its top edge shows. */
+  perspective-origin: 40% -40%;
+}
+.binder-3d__body {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  /* Scaled down so the near (spine) side stays inside the tile. */
+  transform: scale(0.84) rotateX(-6deg) rotateY(30deg);
+  transition: transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.group:hover .binder-3d__body,
+.group:focus-visible .binder-3d__body {
+  transform: scale(0.84) translateY(-3cqw) rotateX(-4deg) rotateY(12deg);
+}
+.binder-3d__front,
+.binder-3d__back {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 1.5cqw 6cqw 6cqw 1.5cqw;
+  background-color: var(--cover);
+}
+.binder-3d__front {
+  transform: translateZ(7cqw);
+}
+/* Turned away from the light: darker towards the spine. */
+.binder-3d__front::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.28), transparent 45%, rgb(255 255 255 / 0.04));
+}
+.binder-3d__back {
+  transform: rotateY(180deg) translateZ(7cqw);
+  filter: brightness(0.6);
+}
+/* The rounded spine, lit from the front so it reads as a curve. */
+.binder-3d__spine {
+  position: absolute;
+  top: 0;
+  left: calc(50% - 7cqw);
+  width: 14cqw;
+  height: 100%;
+  border-radius: 1.5cqw;
+  background-color: var(--cover);
+  transform: rotateY(-90deg) translateZ(50cqw);
+}
+.binder-3d__spine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.15) 30%, rgb(255 255 255 / 0.1) 55%, rgb(0 0 0 / 0.35)),
+    linear-gradient(180deg, transparent 12%, rgb(0 0 0 / 0.35) 12% 13%, transparent 13% 87%, rgb(0 0 0 / 0.35) 87% 88%, transparent 88%);
+}
+/* Seen from slightly above: cover edges with the page sleeves between them. */
+.binder-3d__top {
+  position: absolute;
+  left: 0;
+  top: calc(62.5cqw - 7cqw);
+  width: 100%;
+  height: 14cqw;
+  border-radius: 1.5cqw 6cqw 6cqw 1.5cqw / 1.5cqw;
+  background:
+    linear-gradient(180deg, transparent 1.6cqw, rgb(0 0 0 / 0.35) 1.6cqw, transparent 3cqw, transparent calc(100% - 3cqw), rgb(0 0 0 / 0.35) calc(100% - 1.6cqw), transparent calc(100% - 1.6cqw)),
+    repeating-linear-gradient(180deg, #4a4f5a 0 1px, #23262d 1px 2.5px) 2cqw 1.6cqw / calc(100% - 7cqw) calc(100% - 3.2cqw) no-repeat,
+    var(--cover);
+  transform: rotateX(90deg) translateZ(62.5cqw);
+  filter: brightness(1.15);
+}
+/* Contact shadow on the surface the binder stands on. */
+.binder-3d__shadow {
+  position: absolute;
+  left: 4%;
+  right: -2%;
+  bottom: 1%;
+  height: 14%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.9), rgb(0 0 0 / 0.4) 60%, transparent);
+  filter: blur(5px);
+  transition: transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.55s;
+}
+.group:hover .binder-3d__shadow {
+  transform: scale(0.92);
+  opacity: 0.8;
+}
+@media (prefers-reduced-motion: reduce) {
+  .binder-3d__body,
+  .binder-3d__shadow {
+    transition: none;
+  }
 }
 
 /* A binder card lifted out of its pocket: springs up, tips a little, and its

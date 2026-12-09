@@ -1,15 +1,28 @@
+import type { CSSProperties, ReactNode } from "react";
 import { coverSwatch } from "@/lib/binders/model";
 
-/** A closed binder: soft leather cover with stitching and a bound spine. Purely decorative. */
-export function BinderCover({ color, className = "" }: { color: string; className?: string }) {
+/**
+ * A closed binder as a 3D object: leather front cover, rounded spine, the
+ * edges of its pages along the top, and a shadow on the surface below. It is
+ * turned slightly to show the spine, and turns towards you when its link is
+ * hovered (styles: .binder-3d in globals.css). Purely decorative.
+ * `children` sit on the front cover (e.g. a badge).
+ */
+export function BinderCover({ color, children }: { color: string; children?: ReactNode }) {
+  const style = { "--cover": coverSwatch(color) } as CSSProperties;
   return (
-    <div
-      aria-hidden="true"
-      className={`leather relative aspect-[4/5] w-full rounded-l-md rounded-r-2xl ${className}`}
-      style={{ backgroundColor: coverSwatch(color) }}
-    >
-      <div className="binder-spine absolute inset-y-0 left-0 w-[11%] rounded-l-md" />
-      <div className="leather-stitch" style={{ left: "14%" }} />
+    <div aria-hidden="true" className="binder-3d" style={style}>
+      <div className="binder-3d__shadow" />
+      <div className="binder-3d__body">
+        <div className="binder-3d__back leather" />
+        <div className="binder-3d__top" />
+        <div className="binder-3d__spine leather" />
+        <div className="binder-3d__front leather">
+          <div className="binder-spine absolute inset-y-0 left-0 w-[11%]" />
+          <div className="leather-stitch" style={{ left: "14%" }} />
+          {children}
+        </div>
+      </div>
     </div>
   );
 }
