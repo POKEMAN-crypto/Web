@@ -1,5 +1,7 @@
 import "server-only";
-import { requireUser } from "@/lib/auth";
+import { getCurrentUser, requireUser } from "@/lib/auth";
+import type { PublicProfile } from "@/lib/profiles/model";
+import { getProfilesById } from "@/lib/profiles/queries";
 import { userDb } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -32,15 +34,17 @@ export interface FilledSlot {
   card: SlotCard;
 }
 
-// All reads run as the signed-in user, so row-level security returns only their
-// rows; requireUser() just makes "signed out" a redirect instead of an empty list.
+// Reads run as the visitor, so row-level security decides what they may see:
+// their own binders, public binders, and binders shared with them. Queries for
+// "my" binders therefore also filter on the owner.
 
 export async function listMyBinders(): Promise<BinderSummary[]> {
-  await requireUser("/binders");
+  const user = await requireUser("/binders");
   const db = await userDb();
   const { data, error } = await db
     .from("binders")
     .select("*, binder_slots(count)")
+    .eq("owner_id", user.id)
     .order("created_at", { ascending: false });
   if (error) throw new Error(`Loading binders failed: ${error.message}`);
 
@@ -49,13 +53,95 @@ export async function listMyBinders(): Promise<BinderSummary[]> {
 
 /** One of the user's binders, or null if it doesn't exist or isn't theirs. */
 export async function getMyBinder(binderId: string): Promise<BinderSummary | null> {
-  await requireUser(`/binders/${binderId}`);
+  const user = await requireUser(`/binders/${binderId}`);
+  const binder = await getVisibleBinder(binderId);
+  return binder && binder.owner_id === user.id ? binder : null;
+}
+
+/** A binder the visitor may see (theirs, public, or shared with them), or null. */
+export async function getVisibleBinder(binderId: string): Promise<BinderSummary | null> {
   const db = await userDb();
   const { data, error } = await db.from("binders").select("*, binder_slots(count)").eq("id", binderId).maybeSingle();
   if (error) throw new Error(`Loading binder failed: ${error.message}`);
   if (!data) return null;
   const { binder_slots, ...binder } = data;
   return { ...binder, card_count: binder_slots[0]?.count ?? 0 };
+}
+
+export interface BinderWithOwner extends BinderSummary {
+  owner: PublicProfile | null;
+}
+
+/** A user's public binders, newest first, for their profile. */
+export async function listPublicBinders(ownerId: string): Promise<BinderSummary[]> {
+  const db = await userDb();
+  const { data, error } = await db
+    .from("binders")
+    .select("*, binder_slots(count)")
+    .eq("owner_id", ownerId)
+    .eq("is_public", true)
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(`Loading binders failed: ${error.message}`);
+  return data.map(({ binder_slots, ...binder }) => ({ ...binder, card_count: binder_slots[0]?.count ?? 0 }));
+}
+
+/** Binders other people shared with the signed-in user, most recent share first. */
+export async function listSharedWithMe(): Promise<BinderWithOwner[]> {
+  const user = await getCurrentUser();
+  if (!user) return [];
+  const db = await userDb();
+  const { data, error } = await db
+    .from("binder_shares")
+    .select("created_at, binder:binders(*, binder_slots(count))")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: false })
+    .limit(200);
+  if (error) throw new Error(`Loading shared binders failed: ${error.message}`);
+  const binders = data.flatMap(({ binder }) => {
+    if (!binder) return [];
+    const { binder_slots, ...rest } = binder;
+    return [{ ...rest, card_count: binder_slots[0]?.count ?? 0 }];
+  });
+  const owners = await getProfilesById(binders.map((b) => b.owner_id));
+  return binders.map((b) => ({ ...b, owner: owners.get(b.owner_id) ?? null }));
+}
+
+export interface BinderSharing {
+  people: PublicProfile[];
+  linkToken: string | null;
+}
+
+/** Who a binder is shared with and its link token; for its owner. */
+export async function getBinderSharing(binderId: string): Promise<BinderSharing> {
+  const db = await userDb();
+  const [shares, link] = await Promise.all([
+    db
+      .from("binder_shares")
+      .select("created_at, person:profiles(id, username, display_name)")
+      .eq("binder_id", binderId)
+      .order("created_at"),
+    db.from("binder_links").select("token").eq("binder_id", binderId).maybeSingle(),
+  ]);
+  if (shares.error) throw new Error(`Loading sharing failed: ${shares.error.message}`);
+  if (link.error) throw new Error(`Loading sharing failed: ${link.error.message}`);
+  return {
+    people: shares.data.flatMap(({ person }) => (person ? [person] : [])),
+    linkToken: link.data?.token ?? null,
+  };
+}
+
+/** Whether a binder has been shared with the signed-in user (they can remove it from their list). */
+export async function isSharedWithMe(binderId: string): Promise<boolean> {
+  const user = await getCurrentUser();
+  if (!user) return false;
+  const db = await userDb();
+  const { count, error } = await db
+    .from("binder_shares")
+    .select("binder_id", { count: "exact", head: true })
+    .eq("binder_id", binderId)
+    .eq("user_id", user.id);
+  if (error) throw new Error(`Loading sharing failed: ${error.message}`);
+  return (count ?? 0) > 0;
 }
 
 const SLOT_CARD_FIELDS =
@@ -88,4 +174,93 @@ export async function getAllSlots(binderId: string): Promise<FilledSlot[]> {
     }
     if (data.length < ROWS_PER_REQUEST) return slots;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Share links
+// ---------------------------------------------------------------------------
+
+export interface LinkedBinder {
+  id: string;
+  name: string;
+  pockets: number;
+  page_count: number;
+  cover_color: string;
+  owner_username: string | null;
+  owner_display_name: string | null;
+  slots: FilledSlot[];
+}
+
+const LINK_TOKEN = /^[A-Za-z0-9_-]{22}$/;
+
+export function isLinkToken(value: unknown): value is string {
+  return typeof value === "string" && LINK_TOKEN.test(value);
+}
+
+/** The binder behind a share link, or null if the link is wrong or turned off. */
+export async function getBinderByLink(token: string): Promise<LinkedBinder | null> {
+  if (!isLinkToken(token)) return null;
+  const db = await userDb();
+  const { data, error } = await db.rpc("get_shared_binder", { p_token: token });
+  if (error) throw new Error(`Loading shared binder failed: ${error.message}`);
+  return parseLinkedBinder(data);
+}
+
+// The RPC returns JSON; check its shape rather than trusting a cast.
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) ? v : null);
+const bool = (v: unknown): boolean => v === true;
+
+function parseLinkedBinder(data: unknown): LinkedBinder | null {
+  if (!isRecord(data)) return null;
+  const id = str(data.id);
+  const name = str(data.name);
+  const pockets = num(data.pockets);
+  const pageCount = num(data.page_count);
+  const cover = str(data.cover_color);
+  if (!id || !name || !pockets || !pageCount || !cover || !Array.isArray(data.slots)) return null;
+
+  const slots: FilledSlot[] = [];
+  for (const raw of data.slots) {
+    if (!isRecord(raw) || !isRecord(raw.card)) continue;
+    const page = num(raw.page);
+    const slot = num(raw.slot);
+    const condition = str(raw.condition);
+    const variant = str(raw.variant);
+    const c = raw.card;
+    const cardId = str(c.id);
+    const displayName = str(c.display_name);
+    const cardName = str(c.name);
+    if (page === null || slot === null || !condition || !variant || !cardId || !displayName || !cardName) continue;
+    slots.push({
+      page,
+      slot,
+      condition,
+      variant,
+      card: {
+        id: cardId,
+        display_name: displayName,
+        name: cardName,
+        rarity: str(c.rarity),
+        image_url: str(c.image_url),
+        image_source: str(c.image_source) ?? "tcgdex",
+        set_name: str(c.set_name),
+        has_normal: bool(c.has_normal),
+        has_holo: bool(c.has_holo),
+        has_reverse: bool(c.has_reverse),
+        has_first_edition: bool(c.has_first_edition),
+      },
+    });
+  }
+  return {
+    id,
+    name,
+    pockets,
+    page_count: pageCount,
+    cover_color: cover,
+    owner_username: str(data.owner_username),
+    owner_display_name: str(data.owner_display_name),
+    slots,
+  };
 }

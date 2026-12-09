@@ -16,6 +16,9 @@ import {
   parsePockets,
   parseVariant,
 } from "@/lib/binders/model";
+import { randomBytes } from "node:crypto";
+import { parseUsername } from "@/lib/profiles/model";
+import { getProfileByUsername } from "@/lib/profiles/queries";
 import { userDb } from "@/lib/supabase/server";
 
 // Every action re-checks the session (requireUser) and runs as that user, so
@@ -199,6 +202,90 @@ export async function moveCard(input: MoveCardInput): Promise<ActionResult> {
     p_to_slot: toSlot,
   });
   if (error) return { ok: false, error: userMessage(error, "Couldn't move the card. Please try again.") };
+  refresh();
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Sharing
+// ---------------------------------------------------------------------------
+
+/** Public binders are listed on the owner's profile and anyone can view them. */
+export async function setBinderPublic(binderIdInput: string, isPublic: boolean): Promise<ActionResult> {
+  const binderId = parseBinderId(binderIdInput);
+  if (!binderId || typeof isPublic !== "boolean") return { ok: false, error: "Binder not found." };
+  const user = await requireUser(`/binders/${binderId}`);
+
+  const db = await userDb();
+  const { data, error } = await db
+    .from("binders")
+    .update({ is_public: isPublic })
+    .eq("id", binderId)
+    .eq("owner_id", user.id)
+    .select("id");
+  if (error) return { ok: false, error: userMessage(error, "Couldn't change who can see this binder.") };
+  if (data.length === 0) return { ok: false, error: "Binder not found." };
+  refresh();
+  return { ok: true };
+}
+
+/** Shares a binder with another collector by username; it appears under their "Shared with me". */
+export async function shareWithUser(binderIdInput: string, usernameInput: string): Promise<ActionResult> {
+  const binderId = parseBinderId(binderIdInput);
+  if (!binderId) return { ok: false, error: "Binder not found." };
+  await requireUser(`/binders/${binderId}`);
+  const username = parseUsername(usernameInput);
+  if (!username) return { ok: false, error: "Enter a username, like @collector." };
+
+  const person = await getProfileByUsername(username);
+  if (!person) return { ok: false, error: `No collector is called @${username}.` };
+
+  const db = await userDb();
+  const { error } = await db.from("binder_shares").insert({ binder_id: binderId, user_id: person.id });
+  if (error) {
+    if (error.code === "23505") return { ok: false, error: `Already shared with @${username}.` };
+    return { ok: false, error: userMessage(error, "Couldn't share the binder.") };
+  }
+  refresh();
+  return { ok: true };
+}
+
+/** The owner stops sharing with someone, or a recipient removes a binder from their list. */
+export async function removeShare(binderIdInput: string, userIdInput: string | null): Promise<ActionResult> {
+  const binderId = parseBinderId(binderIdInput);
+  if (!binderId) return { ok: false, error: "Binder not found." };
+  const user = await requireUser(`/binders/${binderId}`);
+  const userId = userIdInput === null ? user.id : parseBinderId(userIdInput);
+  if (!userId) return { ok: false, error: "That person wasn't found." };
+
+  const db = await userDb();
+  const { error } = await db.from("binder_shares").delete().match({ binder_id: binderId, user_id: userId });
+  if (error) return { ok: false, error: userMessage(error, "Couldn't stop sharing.") };
+  if (userIdInput === null) redirect("/binders");
+  refresh();
+  return { ok: true };
+}
+
+/** 16 random bytes: unguessable, 22 URL-safe characters. */
+const newLinkToken = () => randomBytes(16).toString("base64url");
+
+/** Turns on the binder's share link, or gives it a new one (the old link stops working). */
+export async function setShareLink(binderIdInput: string, mode: "create" | "reset" | "off"): Promise<ActionResult> {
+  const binderId = parseBinderId(binderIdInput);
+  if (!binderId || !["create", "reset", "off"].includes(mode)) return { ok: false, error: "Binder not found." };
+  await requireUser(`/binders/${binderId}`);
+
+  const db = await userDb();
+  const { error } =
+    mode === "off"
+      ? await db.from("binder_links").delete().eq("binder_id", binderId)
+      : mode === "reset"
+        ? await db.from("binder_links").update({ token: newLinkToken() }).eq("binder_id", binderId)
+        : await db.from("binder_links").insert({ binder_id: binderId, token: newLinkToken() });
+  // Creating a link that already exists is fine: the binder keeps its link.
+  if (error && !(mode === "create" && error.code === "23505")) {
+    return { ok: false, error: userMessage(error, "Couldn't change the share link.") };
+  }
   refresh();
   return { ok: true };
 }

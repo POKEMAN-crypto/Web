@@ -46,10 +46,27 @@ The catalogue is read-only for app users (row-level security); only the import s
 - **Sign-in:** email one-time link (Supabase Auth, no passwords). `src/proxy.ts` keeps the session cookie fresh;
   pages, server actions and row-level security each check the user themselves. Supabase's built-in email sender
   allows only a few emails per hour; configure custom SMTP before launch.
-- **Binders** (`binders`, `binder_slots`): private to their owner (row-level security). 9- or 12-pocket pages,
+- **Binders** (`binders`, `binder_slots`): only the owner can change them (row-level security). 9- or 12-pocket pages,
   20 pages to start, up to 200. Each filled pocket stores a card, its condition (Cardmarket scale MT–PO) and its
   variant; the database rejects pockets outside the binder and variants the card doesn't come in.
 - **Binder view:** a two-page spread on wide screens, one page on phones. Pages turn by drag/swipe, the Prev/Next
   buttons or the arrow keys (`use-page-flip.ts`); all of a binder's filled pockets load at once so turning needs no
   request. Clicking a card opens the inspector: tilt with mouse or finger, with a foil effect chosen from the copy's
   variant and the card's rarity (`src/lib/cards/foil.ts`, styles under `.holo-card` in `globals.css`).
+- **Moving cards:** hold a card to lift it (`use-card-drag.ts`), drop it on another pocket to move or swap it
+  (`move_binder_card`, one transaction), or outside the binder to remove it, with Undo. The card viewer also has a
+  "Move to page / pocket" form for keyboard users.
+
+## Profiles and sharing
+
+- **Profiles** (`profiles`): a public username and optional display name, chosen at `/profile`; the profile page is
+  `/u/<username>` and lists the user's public binders. People search is `/people`. Email is never shown.
+- **Public binders** (`binders.is_public`): listed on the owner's profile; anyone, signed in or not, can view them.
+  Needs a username first (enforced by the database).
+- **Shared with people** (`binder_shares`): the owner shares by username; the binder appears under the
+  recipient's "Shared with me", even while private. Owner or recipient can remove it.
+- **Share links** (`binder_links`): one secret link per binder, `/share/<token>` (16 random bytes). Anyone with it can
+  view the binder, public or not; the owner can make a new link or turn it off, which stops the old one at once.
+  Link viewers never read the tables: `get_shared_binder(token)` returns that one binder.
+- Viewing someone else's binder is always read only. Policies use helper functions in the `private` schema (not
+  exposed by the API). Profile, people and share pages are marked `noindex`.

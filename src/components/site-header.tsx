@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { signOut } from "@/app/auth/actions";
 import { getCurrentUser } from "@/lib/auth";
+import { profileHref } from "@/lib/profiles/model";
+import { getMyProfile } from "@/lib/profiles/queries";
 import { SITE_NAME } from "@/lib/site";
 
 const NAV = [
@@ -52,11 +54,17 @@ async function AccountNav() {
       </li>
     );
   }
+  const profile = await getMyProfile();
   return (
     <>
       <li>
         <Link href="/binders" className={`${navLink} font-medium text-foreground`}>
           Binders
+        </Link>
+      </li>
+      <li>
+        <Link href={profile ? profileHref(profile.username) : "/profile"} className={navLink}>
+          Profile
         </Link>
       </li>
       <li className="hidden sm:block">

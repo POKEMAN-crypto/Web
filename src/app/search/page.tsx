@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { CardGrid } from "@/components/cards/card-grid";
 import { SearchBox } from "@/components/search/search-box";
+import { SearchTabs } from "@/components/search/search-tabs";
 import { searchHref } from "@/lib/catalogue/search-href";
 import { SegmentedLinks } from "@/components/ui/segmented-links";
 import { ENABLED_LANGS, HAS_LANG_CHOICE, LANG_LABELS, parseLang, parsePage, type CardLang } from "@/lib/catalogue/constants";
@@ -17,6 +18,7 @@ export default function SearchPage({ searchParams }: PageProps<"/search">) {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Search cards</h1>
+      <SearchTabs active="cards" />
       <Suspense fallback={<SearchBox live />}>
         <SearchContent searchParams={searchParams} />
       </Suspense>

@@ -27,7 +27,53 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "binder_slots": {
+            "binder_links": {
+                  Row: {
+                    "binder_id": string,"created_at": string,"token": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "binder_id": string,"created_at"?: string,"token": string
+                  }
+                  Update: {
+                    "binder_id"?: string,"created_at"?: string,"token"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "binder_links_binder_id_fkey"
+      columns: ["binder_id"]
+isOneToOne: true
+      referencedRelation: "binders"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"binder_shares": {
+                  Row: {
+                    "binder_id": string,"created_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "binder_id": string,"created_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "binder_id"?: string,"created_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "binder_shares_binder_id_fkey"
+      columns: ["binder_id"]
+isOneToOne: false
+      referencedRelation: "binders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "binder_shares_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"binder_slots": {
                   Row: {
                     "binder_id": string,"card_id": string,"condition": string,"created_at": string,"page": number,"slot": number,"updated_at": string,"variant": string
                   }
@@ -55,14 +101,14 @@ isOneToOne: false
                   ]
                 },"binders": {
                   Row: {
-                    "cover_color": string,"created_at": string,"id": string,"name": string,"owner_id": string,"page_count": number,"pockets": number,"updated_at": string
+                    "cover_color": string,"created_at": string,"id": string,"is_public": boolean,"name": string,"owner_id": string,"page_count": number,"pockets": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "cover_color"?: string,"created_at"?: string,"id"?: string,"name": string,"owner_id"?: string,"page_count"?: number,"pockets": number,"updated_at"?: string
+                    "cover_color"?: string,"created_at"?: string,"id"?: string,"is_public"?: boolean,"name": string,"owner_id"?: string,"page_count"?: number,"pockets": number,"updated_at"?: string
                   }
                   Update: {
-                    "cover_color"?: string,"created_at"?: string,"id"?: string,"name"?: string,"owner_id"?: string,"page_count"?: number,"pockets"?: number,"updated_at"?: string
+                    "cover_color"?: string,"created_at"?: string,"id"?: string,"is_public"?: boolean,"name"?: string,"owner_id"?: string,"page_count"?: number,"pockets"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -101,13 +147,30 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"profiles": {
+                  Row: {
+                    "created_at": string,"display_name": string | null,"id": string,"updated_at": string,"username": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"display_name"?: string | null,"id"?: string,"updated_at"?: string,"username": string
+                  }
+                  Update: {
+                    "created_at"?: string,"display_name"?: string | null,"id"?: string,"updated_at"?: string,"username"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Views: {
             [_ in never]: never
           }
           Functions: {
-            "move_binder_card":
+            "get_shared_binder":
+{ Args: { "p_token": string }; Returns: Json
+                           },
+"move_binder_card":
 { Args: { "p_binder": string,"p_from_page": number,"p_from_slot": number,"p_to_page": number,"p_to_slot": number }; Returns: undefined
                            },
 "search_cards":

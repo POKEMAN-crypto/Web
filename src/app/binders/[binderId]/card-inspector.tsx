@@ -10,18 +10,23 @@ import { foilFor } from "@/lib/cards/foil";
 import { splitId } from "@/lib/catalogue/constants";
 import type { PocketRef } from "./slot-editor";
 
-interface CardInspectorProps {
-  filled: FilledSlot;
+interface EditControls {
   pageCount: number;
   pockets: number;
   /** Moves the card (swapping with any card already there). The no-drag way to move. */
   onMove: (to: PocketRef) => void;
   onEdit: () => void;
+}
+
+interface CardInspectorProps {
+  filled: FilledSlot;
+  /** Owner controls; left out when viewing someone else's binder. */
+  edit?: EditControls;
   onClose: () => void;
 }
 
 /** A card from a pocket, large and tiltable with its foil, plus its details. */
-export function CardInspector({ filled, pageCount, pockets, onMove, onEdit, onClose }: CardInspectorProps) {
+export function CardInspector({ filled, edit, onClose }: CardInspectorProps) {
   const { card } = filled;
   const foil = card.image_url ? foilFor(card, filled.variant) : "none";
   const { lang, tcgdexId } = splitId(card.id);
@@ -62,15 +67,17 @@ export function CardInspector({ filled, pageCount, pockets, onMove, onEdit, onCl
           <p className="text-xs text-muted">
             {foil === "none" ? "Move your mouse or finger over the card to tilt it." : "Move your mouse or finger over the card to tilt it and catch the foil."}
           </p>
-          <MoveForm filled={filled} pageCount={pageCount} pockets={pockets} onMove={onMove} />
+          {edit && <MoveForm filled={filled} pageCount={edit.pageCount} pockets={edit.pockets} onMove={edit.onMove} />}
           <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={onEdit}
-              className="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-accent-contrast transition-opacity hover:opacity-90"
-            >
-              Edit pocket
-            </button>
+            {edit && (
+              <button
+                type="button"
+                onClick={edit.onEdit}
+                className="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-accent-contrast transition-opacity hover:opacity-90"
+              >
+                Edit pocket
+              </button>
+            )}
             <Link href={`/cards/${lang}/${encodeURIComponent(tcgdexId)}`} className="rounded-lg border border-border px-4 py-2.5 text-sm hover:bg-surface-2">
               Card details
             </Link>
@@ -81,7 +88,7 @@ export function CardInspector({ filled, pageCount, pockets, onMove, onEdit, onCl
   );
 }
 
-function MoveForm({ filled, pageCount, pockets, onMove }: Pick<CardInspectorProps, "filled" | "pageCount" | "pockets" | "onMove">) {
+function MoveForm({ filled, pageCount, pockets, onMove }: { filled: FilledSlot } & Omit<EditControls, "onEdit">) {
   const [page, setPage] = useState(filled.page);
   const [slot, setSlot] = useState(filled.slot);
   const pageId = useId();

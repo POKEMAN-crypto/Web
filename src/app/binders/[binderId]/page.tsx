@@ -2,10 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { coverSwatch, parseBinderId } from "@/lib/binders/model";
-import { getAllSlots, getMyBinder } from "@/lib/binders/queries";
-import { BinderSettings } from "./binder-settings";
+import { BinderHeading } from "@/components/binders/binder-heading";
+import { getCurrentUser, requireUser } from "@/lib/auth";
+import { parseBinderId } from "@/lib/binders/model";
+import { getAllSlots, getBinderSharing, getVisibleBinder, isSharedWithMe } from "@/lib/binders/queries";
+import { profileHref } from "@/lib/profiles/model";
+import { getMyProfile, getProfilesById } from "@/lib/profiles/queries";
+import { siteUrl } from "@/lib/supabase/env";
 import { BinderBook } from "./binder-book";
+import { BinderSettings } from "./binder-settings";
+import { LeaveButton } from "./leave-button";
+import { ShareDialog } from "./share-dialog";
 
 type Props = PageProps<"/binders/[binderId]">;
 
@@ -25,48 +32,84 @@ export default function BinderPage({ params, searchParams }: Props) {
 async function BinderContent({ params, searchParams }: Props) {
   const binderId = parseBinderId((await params).binderId);
   if (!binderId) notFound();
-  const binder = await getMyBinder(binderId);
-  if (!binder) notFound();
+  const [user, binder] = await Promise.all([getCurrentUser(), getVisibleBinder(binderId)]);
+  if (!binder) {
+    // A private binder may have been shared with this visitor: ask them to sign in first.
+    if (!user) await requireUser(`/binders/${binderId}`);
+    notFound();
+  }
 
   const requested = Number.parseInt(String((await searchParams).page ?? "1"), 10);
   const page = Number.isInteger(requested) ? Math.min(Math.max(requested, 1), binder.page_count) : 1;
   const slots = await getAllSlots(binder.id);
 
+  if (user?.id === binder.owner_id) {
+    const [sharing, profile] = await Promise.all([getBinderSharing(binder.id), getMyProfile()]);
+    return (
+      <div className="space-y-5">
+        <nav aria-label="Breadcrumb" className="text-sm text-muted">
+          <Link href="/binders" className="hover:text-foreground">
+            My binders
+          </Link>
+        </nav>
+        <BinderHeading name={binder.name} coverColor={binder.cover_color} cardCount={binder.card_count} pockets={binder.pockets} pageCount={binder.page_count}>
+          <div className="flex flex-wrap items-center gap-2">
+            <ShareDialog
+              binderId={binder.id}
+              binderName={binder.name}
+              isPublic={binder.is_public}
+              ownerUsername={profile?.username ?? null}
+              people={sharing.people}
+              linkUrl={sharing.linkToken ? `${siteUrl()}/share/${sharing.linkToken}` : null}
+            />
+            <BinderSettings
+              binderId={binder.id}
+              name={binder.name}
+              coverColor={binder.cover_color}
+              pageCount={binder.page_count}
+              cardCount={binder.card_count}
+            />
+          </div>
+        </BinderHeading>
+        <BinderBook
+          binderId={binder.id}
+          pockets={binder.pockets}
+          pageCount={binder.page_count}
+          coverColor={binder.cover_color}
+          slots={slots}
+          initialPage={page - 1}
+        />
+      </div>
+    );
+  }
+
+  // Someone else's binder: public, or shared with this visitor. Read only.
+  const [owners, sharedWithMe] = await Promise.all([getProfilesById([binder.owner_id]), isSharedWithMe(binder.id)]);
+  const owner = owners.get(binder.owner_id) ?? null;
   return (
     <div className="space-y-5">
       <nav aria-label="Breadcrumb" className="text-sm text-muted">
-        <Link href="/binders" className="hover:text-foreground">
-          My binders
-        </Link>
+        {owner ? (
+          <Link href={profileHref(owner.username)} className="hover:text-foreground">
+            @{owner.username}’s profile
+          </Link>
+        ) : (
+          <Link href="/binders" className="hover:text-foreground">
+            Binders
+          </Link>
+        )}
       </nav>
-
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex items-center gap-3">
-          <span aria-hidden="true" className="h-10 w-8 shrink-0 rounded-r-md rounded-l-sm shadow" style={{ background: coverSwatch(binder.cover_color) }} />
-          <div className="min-w-0">
-            <h1 className="truncate text-2xl font-semibold tracking-tight">{binder.name}</h1>
-            <p className="text-sm text-muted">
-              {binder.card_count} / {binder.page_count * binder.pockets} cards · {binder.pockets}-pocket · {binder.page_count} pages
-            </p>
-          </div>
-        </div>
-        <BinderSettings
-          binderId={binder.id}
-          name={binder.name}
-          coverColor={binder.cover_color}
-          pageCount={binder.page_count}
-          cardCount={binder.card_count}
-        />
-      </header>
-
-      <BinderBook
-        binderId={binder.id}
+      <BinderHeading
+        name={binder.name}
+        coverColor={binder.cover_color}
+        cardCount={binder.card_count}
         pockets={binder.pockets}
         pageCount={binder.page_count}
-        coverColor={binder.cover_color}
-        slots={slots}
-        initialPage={page - 1}
-      />
+        ownerUsername={owner?.username}
+      >
+        {sharedWithMe && <LeaveButton binderId={binder.id} />}
+      </BinderHeading>
+      <BinderBook pockets={binder.pockets} pageCount={binder.page_count} coverColor={binder.cover_color} slots={slots} initialPage={page - 1} />
     </div>
   );
 }
