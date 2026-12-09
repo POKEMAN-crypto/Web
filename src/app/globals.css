@@ -258,11 +258,20 @@ body {
 
 /* Wide screens: the open binder may grow past the content column, up to 1500px. */
 .binder-breakout {
-  width: min(calc(100vw - 3rem), 1500px);
-  margin-left: calc(50% - min(50vw - 1.5rem, 750px));
+  /* As wide as the screen allows, but no taller than the screen below the
+     header: the open spread is about 1.5 times as wide as it is tall. */
+  --book-w: min(calc(100vw - 3rem), max(640px, min(1500px, calc((100svh - 7.5rem) * 1.5))));
+  width: var(--book-w);
+  margin-left: calc(50% - var(--book-w) / 2);
   /* A closed binder is shifted sideways; its empty half mustn't make the page scroll. */
   overflow-x: clip;
   overflow-clip-margin: 1.5rem;
+}
+
+/* One page at a time (narrow screens): about 0.8 times as wide as tall. */
+.binder-single {
+  margin-inline: auto;
+  max-width: max(300px, min(600px, calc((100svh - 7.5rem) * 0.8)));
 }
 
 /* Soft leather: the colour comes from background-color; a fine pebbled grain

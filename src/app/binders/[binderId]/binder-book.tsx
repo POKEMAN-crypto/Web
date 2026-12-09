@@ -468,7 +468,7 @@ function SingleBook({ pockets, pageCount, cover, slots, onOpen, editable, positi
 
   return (
     <div className="space-y-4">
-      <div className="mx-auto max-w-[600px]">
+      <div className="binder-single">
         <BookCover color={cover.color} single>
           <div
             {...handlers}
