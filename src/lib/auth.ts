@@ -1,5 +1,4 @@
 import "server-only";
-import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { userDb } from "@/lib/supabase/server";
@@ -14,9 +13,7 @@ export interface CurrentUser {
  * than trusting the cookie. Deduplicated per request.
  */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
-  // getClaims() reads the clock to check token expiry; io() keeps that read
-  // out of prerendering, so it always happens per request.
-  await io();
+  // userDb() keeps getClaims()' clock read per request.
   const db = await userDb();
   const { data, error } = await db.auth.getClaims();
   if (error || !data?.claims?.sub) return null;

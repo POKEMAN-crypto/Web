@@ -1,5 +1,6 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 import type { Database } from "./database.types";
 import { supabasePublishableKey, supabaseUrl } from "./env";
@@ -10,6 +11,9 @@ import { supabasePublishableKey, supabaseUrl } from "./env";
  * never use it inside "use cache".
  */
 export async function userDb() {
+  // The client reads the clock before each query (to check the session's
+  // expiry); io() keeps that per request, never in a prerender.
+  await io();
   const cookieStore = await cookies();
   return createServerClient<Database>(supabaseUrl(), supabasePublishableKey(), {
     cookies: {
