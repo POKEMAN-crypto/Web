@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import { HoloCard } from "@/components/cards/holo-card";
 import { Modal } from "@/components/ui/modal";
-import { conditionLabel, variantLabel } from "@/lib/binders/model";
+import { conditionLabel, sleeveLabel, variantLabel } from "@/lib/binders/model";
 import type { FilledSlot } from "@/lib/binders/queries";
 import { foilFor } from "@/lib/cards/foil";
 import { splitId } from "@/lib/catalogue/constants";
@@ -36,6 +36,7 @@ export function CardInspector({ filled, edit, onClose }: CardInspectorProps) {
     ["Rarity", card.rarity],
     ["Condition", `${filled.condition} · ${conditionLabel(filled.condition)}`],
     ["Variant", variantLabel(filled.variant)],
+    ["Sleeve", filled.sleeve === "clear" ? "Clear" : sleeveLabel(filled.sleeve)],
     ["Pocket", `Page ${filled.page + 1}, pocket ${filled.slot + 1}`],
   ];
 
@@ -51,6 +52,7 @@ export function CardInspector({ filled, edit, onClose }: CardInspectorProps) {
             sizes="300px"
             loading="eager"
             lockTouch
+            sleeve={filled.sleeve}
           />
         </div>
         <div className="space-y-5">

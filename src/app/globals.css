@@ -87,6 +87,64 @@ body {
   transition: transform 0.06s linear;
 }
 
+/* Coloured card sleeve: the coloured back shows as a border around the card,
+   under a glossy front film. "clear" adds nothing, so cards look as before. */
+.card-sleeve {
+  position: relative;
+  display: block;
+  border-radius: 5.5% / 4%;
+}
+.card-sleeve:not([data-sleeve="clear"]) {
+  padding: 4.5%;
+  background-color: var(--sleeve);
+  background-image: linear-gradient(150deg, rgb(255 255 255 / 0.26), rgb(255 255 255 / 0.04) 35%, transparent 60%, rgb(0 0 0 / 0.2));
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.16),
+    inset 0 -2px 4px rgb(0 0 0 / 0.25),
+    0 2px 5px rgb(0 0 0 / 0.55);
+}
+.card-sleeve[data-sleeve="gold"] {
+  background-image: linear-gradient(135deg, #f7e488, #c9a227 32%, #8a6a12 58%, #ecd273 82%, #b08a1e);
+}
+.card-sleeve:not([data-sleeve="clear"])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(125deg, rgb(255 255 255 / 0.16), transparent 30%, transparent 72%, rgb(255 255 255 / 0.06));
+}
+/* Sleeve picker swatches: small card shapes; clear shows a see-through pattern. */
+.sleeve-swatch {
+  background-image: linear-gradient(150deg, rgb(255 255 255 / 0.3), transparent 45%, rgb(0 0 0 / 0.2));
+}
+.sleeve-swatch[data-sleeve="clear"] {
+  outline: 1.5px dashed rgb(255 255 255 / 0.55);
+  outline-offset: -1.5px;
+  background-image: repeating-conic-gradient(rgb(255 255 255 / 0.22) 0 25%, transparent 0 50%) 0 0 / 6px 6px;
+}
+.sleeve-swatch[data-sleeve="gold"] {
+  background-image: linear-gradient(135deg, #f7e488, #c9a227 35%, #8a6a12 62%, #ecd273);
+}
+
+/* In the tilting viewer the sleeve tilts with the card, so it takes the tilt. */
+.holo-card > .card-sleeve {
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.holo-card[data-active] > .card-sleeve {
+  transition: transform 0.06s linear;
+}
+.holo-card > .card-sleeve:not([data-sleeve="clear"]) {
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.16),
+    0 24px 48px -16px rgb(0 0 0 / 0.8);
+}
+.holo-card > .card-sleeve .holo-card__inner {
+  transform: none;
+}
+
 .holo-card__foil,
 .holo-card__glare {
   position: absolute;
@@ -230,22 +288,8 @@ body {
   );
 }
 
-/* The open binder lies on a desk, tipped away from you a little. */
-.binder-desk {
-  perspective: 2400px;
-  perspective-origin: 50% 15%;
-}
-.binder-desk > .binder-open {
-  transform: rotateX(6deg);
-  transform-origin: 50% 100%;
-}
-@media (max-width: 1023px) {
-  .binder-desk > .binder-open {
-    transform: rotateX(4deg);
-  }
-}
 /* Same as .leather, plus the cover's thickness along its front edge
-   (stacked edge lines in a darker cover colour) and its shadow on the desk. */
+   (stacked edge lines in a darker cover colour) and its shadow below. */
 .binder-open {
   box-shadow:
     inset 0 1px 1px rgb(255 255 255 / 0.12),

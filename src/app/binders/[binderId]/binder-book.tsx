@@ -14,6 +14,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { CardImage } from "@/components/cards/card-image";
+import { CardSleeve } from "@/components/cards/card-sleeve";
 import { foilFor } from "@/lib/cards/foil";
 import { conditionLabel, coverSwatch, variantLabel } from "@/lib/binders/model";
 import type { FilledSlot } from "@/lib/binders/queries";
@@ -109,6 +110,7 @@ export function BinderBook({ binderId, pockets, pageCount, coverColor, slots, in
           cardId: filled.card.id,
           condition: filled.condition,
           variant: filled.variant,
+          sleeve: filled.sleeve,
         });
         if (!result.ok) setNotice({ kind: "error", text: result.error });
       });
@@ -267,7 +269,9 @@ function FloatingCard({
           <div
             className={`transition-[filter,opacity] duration-200 ${removing ? "opacity-75 [filter:grayscale(0.7)_brightness(0.65)]" : ""}`}
           >
-            <CardImage imageUrl={state.filled.card.image_url} imageSource={state.filled.card.image_source} alt="" quality="low" />
+            <CardSleeve sleeve={state.filled.sleeve}>
+              <CardImage imageUrl={state.filled.card.image_url} imageSource={state.filled.card.image_source} alt="" quality="low" />
+            </CardSleeve>
           </div>
           {state.over === "remove" && (
             <span className="absolute inset-x-0 bottom-[8%] mx-auto w-fit rounded-md bg-danger px-2 py-1 text-[11px] font-semibold text-black">
@@ -535,12 +539,14 @@ function Pocket({ page, slot, filled, interactive, editable, onOpen }: PocketPro
   const variant = filled.variant !== "normal" ? variantLabel(filled.variant) : null;
   const body = (
     <>
-      <span data-card-face="" className="holo-card block rounded-[4.5%/3.2%] shadow-[0_2px_5px_rgba(0,0,0,0.6)]" data-foil={foil} data-static="">
-        <span className="holo-card__inner block">
-          <CardImage imageUrl={filled.card.image_url} imageSource={filled.card.image_source} alt="" quality="low" sizes="(min-width: 1024px) 11vw, 30vw" />
-          {foil !== "none" && <span aria-hidden="true" className="holo-card__foil" />}
+      <CardSleeve sleeve={filled.sleeve} cardFace>
+        <span className="holo-card block rounded-[4.5%/3.2%] shadow-[0_2px_5px_rgba(0,0,0,0.6)]" data-foil={foil} data-static="">
+          <span className="holo-card__inner block">
+            <CardImage imageUrl={filled.card.image_url} imageSource={filled.card.image_source} alt="" quality="low" sizes="(min-width: 1024px) 11vw, 30vw" />
+            {foil !== "none" && <span aria-hidden="true" className="holo-card__foil" />}
+          </span>
         </span>
-      </span>
+      </CardSleeve>
       {SLEEVE_SHINE}
       <span className="absolute bottom-[6%] left-[6%] rounded bg-black/75 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">
         {filled.condition}
@@ -577,11 +583,9 @@ function BookCover({ color, single = false, children }: { color: string; single?
   const swatch = coverSwatch(color);
   const style = { backgroundColor: swatch, "--cover": swatch } as CSSProperties;
   return (
-    <div className="binder-desk">
-      <div data-binder-area="" style={style} className={`leather binder-open relative rounded-[22px] p-4 sm:p-7 ${single ? "pl-9 sm:pl-11" : ""}`}>
-        <div aria-hidden="true" className="leather-stitch" />
-        {children}
-      </div>
+    <div data-binder-area="" style={style} className={`leather binder-open relative rounded-[22px] p-4 sm:p-7 ${single ? "pl-9 sm:pl-11" : ""}`}>
+      <div aria-hidden="true" className="leather-stitch" />
+      {children}
     </div>
   );
 }

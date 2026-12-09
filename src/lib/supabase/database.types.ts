@@ -75,14 +75,14 @@ isOneToOne: false
                   ]
                 },"binder_slots": {
                   Row: {
-                    "binder_id": string,"card_id": string,"condition": string,"created_at": string,"page": number,"slot": number,"updated_at": string,"variant": string
+                    "binder_id": string,"card_id": string,"condition": string,"created_at": string,"page": number,"sleeve": string,"slot": number,"updated_at": string,"variant": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "binder_id": string,"card_id": string,"condition": string,"created_at"?: string,"page": number,"slot": number,"updated_at"?: string,"variant": string
+                    "binder_id": string,"card_id": string,"condition": string,"created_at"?: string,"page": number,"sleeve"?: string,"slot": number,"updated_at"?: string,"variant": string
                   }
                   Update: {
-                    "binder_id"?: string,"card_id"?: string,"condition"?: string,"created_at"?: string,"page"?: number,"slot"?: number,"updated_at"?: string,"variant"?: string
+                    "binder_id"?: string,"card_id"?: string,"condition"?: string,"created_at"?: string,"page"?: number,"sleeve"?: string,"slot"?: number,"updated_at"?: string,"variant"?: string
                   }
                   Relationships: [
                     {

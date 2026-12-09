@@ -31,6 +31,7 @@ export interface FilledSlot {
   slot: number;
   condition: string;
   variant: string;
+  sleeve: string;
   card: SlotCard;
 }
 
@@ -161,7 +162,7 @@ export async function getAllSlots(binderId: string): Promise<FilledSlot[]> {
   for (let from = 0; ; from += ROWS_PER_REQUEST) {
     const { data, error } = await db
       .from("binder_slots")
-      .select(`page, slot, condition, variant, card:cards(${SLOT_CARD_FIELDS})`)
+      .select(`page, slot, condition, variant, sleeve, card:cards(${SLOT_CARD_FIELDS})`)
       .eq("binder_id", binderId)
       .order("page")
       .order("slot")
@@ -238,6 +239,7 @@ function parseLinkedBinder(data: unknown): LinkedBinder | null {
       slot,
       condition,
       variant,
+      sleeve: str(raw.sleeve) ?? "clear",
       card: {
         id: cardId,
         display_name: displayName,

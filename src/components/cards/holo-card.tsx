@@ -4,6 +4,7 @@ import { useRef, type PointerEvent } from "react";
 import type { Foil } from "@/lib/cards/foil";
 import type { ImageLoading } from "@/lib/catalogue/constants";
 import { CardImage } from "./card-image";
+import { CardSleeve } from "./card-sleeve";
 
 interface HoloCardProps {
   imageUrl: string | null;
@@ -15,6 +16,8 @@ interface HoloCardProps {
   /** Let touch drags tilt the card in every direction (use inside dialogs). Otherwise vertical drags scroll the page. */
   lockTouch?: boolean;
   className?: string;
+  /** Show the card in a coloured sleeve that tilts with it. */
+  sleeve?: string;
 }
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
@@ -24,7 +27,7 @@ const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
  * cards, a holographic layer (styles: .holo-card in globals.css). Pointer
  * updates write CSS variables directly, so moving doesn't re-render React.
  */
-export function HoloCard({ imageUrl, imageSource, alt, foil, sizes, loading, lockTouch = false, className = "" }: HoloCardProps) {
+export function HoloCard({ imageUrl, imageSource, alt, foil, sizes, loading, lockTouch = false, className = "", sleeve = "clear" }: HoloCardProps) {
   const ref = useRef<HTMLDivElement>(null);
   const reducedMotion = useRef<boolean | null>(null);
 
@@ -54,6 +57,14 @@ export function HoloCard({ imageUrl, imageSource, alt, foil, sizes, loading, loc
     el.style.setProperty("--o", "0");
   }
 
+  const inner = (
+    <div className="holo-card__inner">
+      <CardImage imageUrl={imageUrl} imageSource={imageSource} alt={alt} quality="high" sizes={sizes} loading={loading} />
+      {foil !== "none" && imageUrl && <div aria-hidden="true" className="holo-card__foil" />}
+      <div aria-hidden="true" className="holo-card__glare" />
+    </div>
+  );
+
   return (
     <div
       ref={ref}
@@ -67,11 +78,11 @@ export function HoloCard({ imageUrl, imageSource, alt, foil, sizes, loading, loc
       style={{ touchAction: lockTouch ? "none" : "pan-y" }}
       className={`holo-card ${className}`}
     >
-      <div className="holo-card__inner">
-        <CardImage imageUrl={imageUrl} imageSource={imageSource} alt={alt} quality="high" sizes={sizes} loading={loading} />
-        {foil !== "none" && imageUrl && <div aria-hidden="true" className="holo-card__foil" />}
-        <div aria-hidden="true" className="holo-card__glare" />
-      </div>
+      {sleeve === "clear" ? (
+        inner
+      ) : (
+        <CardSleeve sleeve={sleeve}>{inner}</CardSleeve>
+      )}
     </div>
   );
 }

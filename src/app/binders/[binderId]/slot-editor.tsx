@@ -2,13 +2,19 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { CardImage } from "@/components/cards/card-image";
+import { CardSleeve } from "@/components/cards/card-sleeve";
 import { Modal } from "@/components/ui/modal";
 import {
   CONDITIONS,
   DEFAULT_CONDITION,
+  DEFAULT_SLEEVE,
+  SLEEVES,
   availableVariants,
+  parseSleeve,
+  sleeveLabel,
   variantLabel,
   type Condition,
+  type Sleeve,
   type Variant,
 } from "@/lib/binders/model";
 import type { FilledSlot, SlotCard } from "@/lib/binders/queries";
@@ -223,6 +229,7 @@ function CardDetailsForm({ binderId, pocket, card, initial, canRemove, onChangeC
 
   const [condition, setCondition] = useState<Condition>(initialCondition);
   const [variant, setVariant] = useState<Variant>(initialVariant);
+  const [sleeve, setSleeve] = useState<Sleeve>(parseSleeve(initial?.sleeve) ?? DEFAULT_SLEEVE);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -242,12 +249,14 @@ function CardDetailsForm({ binderId, pocket, card, initial, canRemove, onChangeC
       className="space-y-5"
       onSubmit={(e) => {
         e.preventDefault();
-        run(() => putCard({ binderId, page: pocket.page, slot: pocket.slot, cardId: card.id, condition, variant }));
+        run(() => putCard({ binderId, page: pocket.page, slot: pocket.slot, cardId: card.id, condition, variant, sleeve }));
       }}
     >
       <div className="flex gap-4">
         <div className="w-28 shrink-0 sm:w-36">
-          <CardImage imageUrl={card.image_url} imageSource={card.image_source} alt={card.display_name} quality="low" sizes="144px" loading="eager" />
+          <CardSleeve sleeve={sleeve} className="transition-[padding,background-color] duration-200">
+            <CardImage imageUrl={card.image_url} imageSource={card.image_source} alt={card.display_name} quality="low" sizes="144px" loading="eager" />
+          </CardSleeve>
         </div>
         <div className="min-w-0 space-y-1">
           <p className="font-semibold leading-snug">{card.display_name}</p>
@@ -297,6 +306,8 @@ function CardDetailsForm({ binderId, pocket, card, initial, canRemove, onChangeC
         </p>
       )}
 
+      <SleevePicker value={sleeve} onChange={setSleeve} />
+
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
@@ -334,5 +345,44 @@ function CardDetailsForm({ binderId, pocket, card, initial, canRemove, onChangeC
           ))}
       </div>
     </form>
+  );
+}
+
+/** Clear is the default; a colour is an extra the collector picks. */
+function SleevePicker({ value, onChange }: { value: Sleeve; onChange: (sleeve: Sleeve) => void }) {
+  return (
+    <fieldset className="space-y-2">
+      <legend className="flex w-full items-baseline justify-between gap-2 text-sm font-medium">
+        Sleeve
+        <span className="text-xs font-normal text-muted">
+          {value === DEFAULT_SLEEVE ? "Clear (default)" : sleeveLabel(value)}
+        </span>
+      </legend>
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        {SLEEVES.map((s) => (
+          <label
+            key={s.code}
+            className={`cursor-pointer ${s.code === DEFAULT_SLEEVE ? "mr-1 border-r border-border pr-2.5 sm:mr-1.5 sm:pr-3.5" : ""}`}
+            title={s.code === DEFAULT_SLEEVE ? "Clear (default)" : s.label}
+          >
+            <input
+              type="radio"
+              name="sleeve"
+              value={s.code}
+              checked={value === s.code}
+              onChange={() => onChange(s.code)}
+              className="peer sr-only"
+            />
+            <span
+              aria-hidden="true"
+              data-sleeve={s.code}
+              className="sleeve-swatch block h-7 w-5 rounded-[4px] sm:h-8 sm:w-6 ring-1 ring-white/15 transition-transform peer-checked:scale-110 peer-checked:ring-2 peer-checked:ring-accent peer-checked:ring-offset-2 peer-checked:ring-offset-surface peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-focus"
+              style={{ backgroundColor: s.color }}
+            />
+            <span className="sr-only">{s.code === DEFAULT_SLEEVE ? "Clear (default)" : s.label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }

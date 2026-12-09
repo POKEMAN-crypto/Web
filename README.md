@@ -53,6 +53,8 @@ The catalogue is read-only for app users (row-level security); only the import s
   buttons or the arrow keys (`use-page-flip.ts`); all of a binder's filled pockets load at once so turning needs no
   request. Clicking a card opens the inspector: tilt with mouse or finger, with a foil effect chosen from the copy's
   variant and the card's rarity (`src/lib/cards/foil.ts`, styles under `.holo-card` in `globals.css`).
+- **Sleeves** (`binder_slots.sleeve`): every pocket has a sleeve; clear is the default, colours are an extra picked
+  per card in the pocket editor. Moving a card keeps its sleeve.
 - **Moving cards:** hold a card to lift it (`use-card-drag.ts`), drop it on another pocket to move or swap it
   (`move_binder_card`, one transaction), or outside the binder to remove it, with Undo. The card viewer also has a
   "Move to page / pocket" form for keyboard users.

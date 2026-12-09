@@ -40,6 +40,25 @@ export const COVER_COLORS = [
 ] as const;
 export type CoverColor = (typeof COVER_COLORS)[number]["code"];
 
+/**
+ * Card sleeves. "clear" is the default and shows the card as it is; colours are
+ * an extra chosen per card. Matches the database's allowed values.
+ */
+export const SLEEVES = [
+  { code: "clear", label: "Clear", color: "transparent" },
+  { code: "black", label: "Black", color: "#141519" },
+  { code: "white", label: "White", color: "#ecebe6" },
+  { code: "red", label: "Red", color: "#c0281f" },
+  { code: "blue", label: "Blue", color: "#1f58c9" },
+  { code: "green", label: "Green", color: "#1d8a4e" },
+  { code: "yellow", label: "Yellow", color: "#e8b81c" },
+  { code: "purple", label: "Purple", color: "#7b45c4" },
+  { code: "pink", label: "Pink", color: "#e4609d" },
+  { code: "gold", label: "Gold", color: "#c9a227" },
+] as const;
+export type Sleeve = (typeof SLEEVES)[number]["code"];
+export const DEFAULT_SLEEVE: Sleeve = "clear";
+
 export const BINDER_NAME_MAX = 60;
 export const DEFAULT_PAGE_COUNT = 20;
 export const MAX_PAGE_COUNT = 200;
@@ -50,6 +69,12 @@ export function conditionLabel(code: string): string {
 }
 export function variantLabel(code: string): string {
   return VARIANTS.find((v) => v.code === code)?.label ?? code;
+}
+export function sleeveColor(code: string): string {
+  return SLEEVES.find((s) => s.code === code)?.color ?? "transparent";
+}
+export function sleeveLabel(code: string): string {
+  return SLEEVES.find((s) => s.code === code)?.label ?? code;
 }
 export function coverSwatch(code: string): string {
   return COVER_COLORS.find((c) => c.code === code)?.swatch ?? COVER_COLORS[0].swatch;
@@ -91,6 +116,9 @@ export function parseCondition(value: unknown): Condition | null {
 }
 export function parseVariant(value: unknown): Variant | null {
   return VARIANTS.find((v) => v.code === value)?.code ?? null;
+}
+export function parseSleeve(value: unknown): Sleeve | null {
+  return SLEEVES.find((s) => s.code === value)?.code ?? null;
 }
 export function parseIndex(value: unknown, max: number): number | null {
   const n = typeof value === "number" ? value : Number(value);

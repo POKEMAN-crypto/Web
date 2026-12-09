@@ -14,6 +14,7 @@ import {
   parseCoverColor,
   parseIndex,
   parsePockets,
+  parseSleeve,
   parseVariant,
 } from "@/lib/binders/model";
 import { randomBytes } from "node:crypto";
@@ -131,6 +132,7 @@ export interface PutCardInput {
   cardId: string;
   condition: string;
   variant: string;
+  sleeve: string;
 }
 
 /** Puts a card in a pocket, replacing whatever was there. */
@@ -144,15 +146,17 @@ export async function putCard(input: PutCardInput): Promise<ActionResult> {
   const cardId = parseCardId(input.cardId);
   const condition = parseCondition(input.condition);
   const variant = parseVariant(input.variant);
+  const sleeve = parseSleeve(input.sleeve);
   if (page === null || slot === null) return { ok: false, error: "That pocket doesn't exist." };
   if (!cardId) return { ok: false, error: "Choose a card." };
   if (!condition) return { ok: false, error: "Choose a condition." };
   if (!variant) return { ok: false, error: "Choose a variant." };
+  if (!sleeve) return { ok: false, error: "Choose a sleeve." };
 
   const db = await userDb();
   const { error } = await db
     .from("binder_slots")
-    .upsert({ binder_id: binderId, page, slot, card_id: cardId, condition, variant }, { onConflict: "binder_id,page,slot" });
+    .upsert({ binder_id: binderId, page, slot, card_id: cardId, condition, variant, sleeve }, { onConflict: "binder_id,page,slot" });
   if (error) return { ok: false, error: userMessage(error, "Couldn't save the card. Please try again.") };
   refresh();
   return { ok: true };
