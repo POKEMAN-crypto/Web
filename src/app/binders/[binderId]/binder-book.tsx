@@ -237,13 +237,13 @@ const BinderPage = memo(function BinderPage({ index, side, interactive, pockets,
   return (
     <section
       aria-label={interactive && exists ? `Page ${index + 1}` : undefined}
-      className={`relative h-full bg-gradient-to-b from-[#191b20] to-[#111216] px-[5%] pb-2 pt-[5%] ${SIDE_SHADE[side]} ${
+      className={`@container relative h-full bg-gradient-to-b from-[#191b20] to-[#111216] px-[5%] pb-2 pt-[5%] ${SIDE_SHADE[side]} ${
         side === "left" ? "pr-[7%]" : side === "right" ? "pl-[7%]" : "pl-[7%]"
       }`}
     >
       {exists ? (
         <>
-          <ol className={`grid gap-[3%] ${pockets === 12 ? "grid-cols-4" : "grid-cols-3"}`}>
+          <ol className={`grid gap-[2.6cqw] ${pockets === 12 ? "grid-cols-4" : "grid-cols-3"}`}>
             {Array.from({ length: pockets }, (_, slot) => (
               <li key={slot}>
                 <Pocket page={index} slot={slot} filled={slots.get(`${index}:${slot}`) ?? null} interactive={interactive} onOpen={onOpen} />
