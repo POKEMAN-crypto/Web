@@ -13,7 +13,7 @@ export type CardSearchResult = Database["public"]["Functions"]["search_cards"]["
 /** Card fields needed to draw a tile in a grid. */
 export type CardTileData = Pick<
   Card,
-  "id" | "lang" | "local_id" | "name" | "display_name" | "rarity" | "image_url" | "image_source" | "has_holo" | "has_reverse"
+  "id" | "lang" | "local_id" | "name" | "display_name" | "rarity" | "image_url" | "image_source" | "has_normal" | "has_holo" | "has_reverse" | "has_first_edition"
 > & { set_name: string };
 
 export interface SearchPage {
@@ -94,7 +94,7 @@ export async function getSetWithCards(lang: CardLang, tcgdexSetId: string): Prom
 
   const { data: cards, error: cardsError } = await db
     .from("cards")
-    .select("id, lang, local_id, name, display_name, rarity, image_url, image_source, has_holo, has_reverse")
+    .select("id, lang, local_id, name, display_name, rarity, image_url, image_source, has_normal, has_holo, has_reverse, has_first_edition")
     .eq("set_id", setId)
     .order("sort_number", { ascending: true, nullsFirst: false })
     .order("local_id")

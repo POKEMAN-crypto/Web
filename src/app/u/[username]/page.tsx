@@ -81,6 +81,8 @@ async function ProfileContent({ params }: Pick<Props, "params">) {
                 name={b.name}
                 coverColor={b.cover_color}
                 coverDesign={b.cover_design}
+                goal={b.goal_count > 0 ? { have: b.card_count, need: b.goal_count } : undefined}
+                badges={b.badges}
                 cardCount={b.card_count}
                 capacity={b.page_count * b.pockets}
                 pockets={b.pockets}

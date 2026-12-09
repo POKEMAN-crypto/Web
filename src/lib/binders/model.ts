@@ -160,3 +160,19 @@ export function parseIndex(value: unknown, max: number): number | null {
   const n = typeof value === "number" ? value : Number(value);
   return Number.isInteger(n) && n >= 0 && n < max ? n : null;
 }
+
+const SET_ID = /^(en|ja):[A-Za-z0-9._\-]{1,60}$/;
+export function parseSetId(value: unknown): string | null {
+  return typeof value === "string" && SET_ID.test(value) ? value : null;
+}
+
+/** A badge's position on a cover, as a fraction of its width or height (kept clear of the edges). */
+export function parseBadgePosition(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1 ? Math.min(0.94, Math.max(0.06, value)) : null;
+}
+
+/** Completion as a whole percentage; 100 only when every pocket is filled. */
+export function goalPercent(have: number, need: number): number {
+  if (need <= 0) return 0;
+  return have >= need ? 100 : Math.min(99, Math.floor((have / need) * 100));
+}

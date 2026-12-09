@@ -4,7 +4,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CardGrid } from "@/components/cards/card-grid";
+import { MasterSetPanel } from "@/components/sets/master-set-panel";
 import { SetLogo } from "@/components/sets/set-logo";
+import { availableVariants } from "@/lib/binders/model";
 import { parseLang, setAssetUrl, setsIndexLabel } from "@/lib/catalogue/constants";
 import { getSetWithCards } from "@/lib/catalogue/queries";
 
@@ -39,6 +41,8 @@ async function SetContent({ params }: Pick<Props, "params">) {
   if (!data) notFound();
   const { set, cards } = data;
   const symbol = setAssetUrl(set.symbol_url);
+  const versions = cards.reduce((n, c) => n + availableVariants(c).length, 0);
+  const setPath = `/sets/${set.lang}/${encodeURIComponent(set.tcgdex_id)}`;
 
   return (
     <div className="space-y-8">
@@ -53,7 +57,7 @@ async function SetContent({ params }: Pick<Props, "params">) {
         <div className="flex h-20 w-full items-center justify-center sm:h-24 sm:w-64 sm:shrink-0">
           <SetLogo logoUrl={set.logo_url} symbolUrl={set.symbol_url} code={set.code} name={set.name} loading="lcp" className="max-h-full w-auto max-w-full" />
         </div>
-        <div className="min-w-0 space-y-2">
+        <div className="min-w-0 flex-1 space-y-2">
           <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight sm:text-3xl">
             {symbol && <Image src={symbol} alt="" width={28} height={28} unoptimized className="h-7 w-7 object-contain" />}
             {set.name}
@@ -84,6 +88,11 @@ async function SetContent({ params }: Pick<Props, "params">) {
             </div>
           </dl>
         </div>
+        {cards.length > 0 && (
+          <Suspense fallback={<div className="h-11 w-full rounded-lg bg-surface-2 sm:w-64" />}>
+            <MasterSetPanel setId={set.id} setPath={setPath} versions={versions} />
+          </Suspense>
+        )}
       </header>
 
       {cards.length > 0 ? (

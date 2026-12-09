@@ -21,14 +21,16 @@ interface BinderSettingsProps {
   coverDesign: string;
   pageCount: number;
   cardCount: number;
+  /** Master Set binders have exactly the pages their set needs. */
+  isGoal?: boolean;
 }
 
-export function BinderSettings({ binderId, name, coverColor, coverDesign, pageCount, cardCount }: BinderSettingsProps) {
+export function BinderSettings({ binderId, name, coverColor, coverDesign, pageCount, cardCount, isGoal = false }: BinderSettingsProps) {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [pagesError, setPagesError] = useState<string | null>(null);
   const close = useCallback(() => setOpen(false), []);
-  const canAddPages = pageCount < MAX_PAGE_COUNT;
+  const canAddPages = !isGoal && pageCount < MAX_PAGE_COUNT;
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -57,7 +59,14 @@ export function BinderSettings({ binderId, name, coverColor, coverDesign, pageCo
       )}
       {open && (
         <Modal title="Edit binder" onClose={close}>
-          <EditForm binderId={binderId} name={name} coverColor={coverColor} coverDesign={coverDesign} cardCount={cardCount} onDone={close} />
+          <EditForm
+            binderId={binderId}
+            name={name}
+            coverColor={coverColor}
+            coverDesign={coverDesign}
+            cardCount={cardCount}
+            onDone={close}
+          />
         </Modal>
       )}
     </div>

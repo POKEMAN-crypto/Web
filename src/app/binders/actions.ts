@@ -12,9 +12,11 @@ import {
   parseCardId,
   parseCondition,
   parseCoverColor,
+  parseBadgePosition,
   parseCoverDesign,
   parseIndex,
   parsePockets,
+  parseSetId,
   parseSleeve,
   parseVariant,
 } from "@/lib/binders/model";
@@ -294,6 +296,42 @@ export async function setShareLink(binderIdInput: string, mode: "create" | "rese
   if (error && !(mode === "create" && error.code === "23505")) {
     return { ok: false, error: userMessage(error, "Couldn't change the share link.") };
   }
+  refresh();
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Master Sets and badges
+// ---------------------------------------------------------------------------
+
+/** Creates the user's Master Set binder for a set (or finds the one they have) and opens it. */
+export async function startMasterSet(setIdInput: string, returnTo: string): Promise<ActionResult> {
+  const setId = parseSetId(setIdInput);
+  if (!setId) return { ok: false, error: "Set not found." };
+  await requireUser(returnTo);
+  const db = await userDb();
+  const { data, error } = await db.rpc("start_master_set", { p_set_id: setId });
+  if (error) return { ok: false, error: userMessage(error, "Couldn't start the Master Set. Please try again.") };
+  redirect(`/binders/${data}`);
+}
+
+/** Moves a badge on a binder's cover; x and y are fractions of the cover. */
+export async function moveBadge(input: { binderId: string; badgeId: string; x: number; y: number }): Promise<ActionResult> {
+  const binderId = parseBinderId(input.binderId);
+  const badgeId = parseBinderId(input.badgeId); // also a uuid
+  const x = parseBadgePosition(input.x);
+  const y = parseBadgePosition(input.y);
+  if (!binderId || !badgeId || x === null || y === null) return { ok: false, error: "Couldn't move the badge." };
+  await requireUser(`/binders/${binderId}`);
+  const db = await userDb();
+  const { data, error } = await db
+    .from("binder_badges")
+    .update({ x, y })
+    .eq("user_badge_id", badgeId)
+    .eq("binder_id", binderId)
+    .select("user_badge_id");
+  if (error) return { ok: false, error: userMessage(error, "Couldn't move the badge.") };
+  if (data.length === 0) return { ok: false, error: "Badge not found." };
   refresh();
   return { ok: true };
 }

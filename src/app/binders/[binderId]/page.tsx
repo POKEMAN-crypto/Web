@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { BinderHeading } from "@/components/binders/binder-heading";
 import { getCurrentUser, requireUser } from "@/lib/auth";
 import { parseBinderId, parseBookPosition } from "@/lib/binders/model";
-import { getAllSlots, getBinderSharing, getVisibleBinder, isSharedWithMe } from "@/lib/binders/queries";
+import { getAllSlots, getBinderSharing, getTargets, getVisibleBinder, isSharedWithMe } from "@/lib/binders/queries";
 import { profileHref } from "@/lib/profiles/model";
 import { getMyProfile, getProfilesById } from "@/lib/profiles/queries";
 import { siteUrl } from "@/lib/supabase/env";
@@ -40,7 +40,7 @@ async function BinderContent({ params, searchParams }: Props) {
   }
 
   const position = parseBookPosition((await searchParams).page, binder.page_count);
-  const slots = await getAllSlots(binder.id);
+  const [slots, targets] = await Promise.all([getAllSlots(binder.id), binder.goal_count > 0 ? getTargets(binder.id) : []]);
 
   if (user?.id === binder.owner_id) {
     const [sharing, profile] = await Promise.all([getBinderSharing(binder.id), getMyProfile()]);
@@ -68,6 +68,7 @@ async function BinderContent({ params, searchParams }: Props) {
               coverDesign={binder.cover_design}
               pageCount={binder.page_count}
               cardCount={binder.card_count}
+              isGoal={binder.goal_count > 0}
             />
           </div>
         </BinderHeading>
@@ -79,6 +80,8 @@ async function BinderContent({ params, searchParams }: Props) {
           coverDesign={binder.cover_design}
           name={binder.name}
           slots={slots}
+          targets={targets}
+          badges={binder.badges}
           initialPosition={position}
         />
       </div>
@@ -118,6 +121,8 @@ async function BinderContent({ params, searchParams }: Props) {
         coverDesign={binder.cover_design}
         name={binder.name}
         slots={slots}
+        targets={targets}
+        badges={binder.badges}
         initialPosition={position}
       />
     </div>

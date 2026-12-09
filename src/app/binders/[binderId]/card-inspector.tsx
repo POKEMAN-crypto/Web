@@ -13,8 +13,8 @@ import type { PocketRef } from "./slot-editor";
 interface EditControls {
   pageCount: number;
   pockets: number;
-  /** Moves the card (swapping with any card already there). The no-drag way to move. */
-  onMove: (to: PocketRef) => void;
+  /** Moves the card (swapping with any card already there). The no-drag way to move. Left out in Master Set binders. */
+  onMove?: (to: PocketRef) => void;
   onEdit: () => void;
 }
 
@@ -69,7 +69,7 @@ export function CardInspector({ filled, edit, onClose }: CardInspectorProps) {
           <p className="text-xs text-muted">
             {foil === "none" ? "Move your mouse or finger over the card to tilt it." : "Move your mouse or finger over the card to tilt it and catch the foil."}
           </p>
-          {edit && <MoveForm filled={filled} pageCount={edit.pageCount} pockets={edit.pockets} onMove={edit.onMove} />}
+          {edit?.onMove && <MoveForm filled={filled} pageCount={edit.pageCount} pockets={edit.pockets} onMove={edit.onMove} />}
           <div className="flex flex-wrap gap-3">
             {edit && (
               <button
@@ -90,7 +90,7 @@ export function CardInspector({ filled, edit, onClose }: CardInspectorProps) {
   );
 }
 
-function MoveForm({ filled, pageCount, pockets, onMove }: { filled: FilledSlot } & Omit<EditControls, "onEdit">) {
+function MoveForm({ filled, pageCount, pockets, onMove }: { filled: FilledSlot; pageCount: number; pockets: number; onMove: (to: PocketRef) => void }) {
   const [page, setPage] = useState(filled.page);
   const [slot, setSlot] = useState(filled.slot);
   const pageId = useId();

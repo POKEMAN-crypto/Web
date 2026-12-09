@@ -29,12 +29,14 @@ interface SlotEditorProps {
   binderId: string;
   pocket: PocketRef;
   filled: FilledSlot | null;
+  /** In a Master Set binder: the one card and version this pocket takes. */
+  target?: { card: SlotCard; variant: string } | null;
   onClose: () => void;
 }
 
 /** Dialog for one pocket: pick a card (empty pocket) or edit/remove the card in it. */
-export function SlotEditor({ binderId, pocket, filled, onClose }: SlotEditorProps) {
-  const [picked, setPicked] = useState<SlotCard | null>(filled?.card ?? null);
+export function SlotEditor({ binderId, pocket, filled, target, onClose }: SlotEditorProps) {
+  const [picked, setPicked] = useState<SlotCard | null>(filled?.card ?? target?.card ?? null);
   const title = `Page ${pocket.page + 1}, pocket ${pocket.slot + 1}`;
 
   return (
@@ -47,7 +49,8 @@ export function SlotEditor({ binderId, pocket, filled, onClose }: SlotEditorProp
           card={picked}
           initial={filled && filled.card.id === picked.id ? filled : null}
           canRemove={Boolean(filled)}
-          onChangeCard={() => setPicked(null)}
+          lockedVariant={target?.variant}
+          onChangeCard={target ? undefined : () => setPicked(null)}
           onDone={onClose}
         />
       ) : (
@@ -218,12 +221,16 @@ interface CardDetailsFormProps {
   card: SlotCard;
   initial: FilledSlot | null;
   canRemove: boolean;
-  onChangeCard: () => void;
+  /** Master Set pocket: only this version fits. */
+  lockedVariant?: string;
+  /** Left out when the pocket takes only one card. */
+  onChangeCard?: () => void;
   onDone: () => void;
 }
 
-function CardDetailsForm({ binderId, pocket, card, initial, canRemove, onChangeCard, onDone }: CardDetailsFormProps) {
-  const variants = availableVariants(card);
+function CardDetailsForm({ binderId, pocket, card, initial, canRemove, lockedVariant, onChangeCard, onDone }: CardDetailsFormProps) {
+  const all = availableVariants(card);
+  const variants = lockedVariant ? all.filter((v) => v === lockedVariant) : all;
   const initialVariant = variants.find((v) => v === initial?.variant) ?? variants[0];
   const initialCondition = CONDITIONS.find((c) => c.code === initial?.condition)?.code ?? DEFAULT_CONDITION;
 
@@ -261,9 +268,13 @@ function CardDetailsForm({ binderId, pocket, card, initial, canRemove, onChangeC
         <div className="min-w-0 space-y-1">
           <p className="font-semibold leading-snug">{card.display_name}</p>
           {card.rarity && <p className="text-sm text-muted">{card.rarity}</p>}
-          <button type="button" onClick={onChangeCard} className="pt-1 text-sm text-accent underline-offset-2 hover:underline">
-            Choose a different card
-          </button>
+          {onChangeCard ? (
+            <button type="button" onClick={onChangeCard} className="pt-1 text-sm text-accent underline-offset-2 hover:underline">
+              Choose a different card
+            </button>
+          ) : (
+            <p className="pt-1 text-sm text-muted">This pocket is for this card in your Master Set.</p>
+          )}
         </div>
       </div>
 

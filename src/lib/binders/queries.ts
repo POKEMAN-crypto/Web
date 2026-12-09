@@ -10,6 +10,27 @@ export type Binder = Tables["binders"]["Row"];
 
 export interface BinderSummary extends Binder {
   card_count: number;
+  /** Pockets a Master Set binder needs filled; 0 for ordinary binders. */
+  goal_count: number;
+  /** Badges placed on its front cover. */
+  badges: PlacedBadge[];
+}
+
+// Binder rows with their filled-pocket and target counts.
+const SUMMARY = "*, binder_slots(count), binder_targets(count), binder_badges(user_badge_id, x, y, earned:user_badges(badge_code))";
+type CountedRow = Binder & {
+  binder_slots: { count: number }[];
+  binder_targets: { count: number }[];
+  binder_badges: { user_badge_id: string; x: number; y: number; earned: { badge_code: string } | null }[];
+};
+
+function summarize({ binder_slots, binder_targets, binder_badges, ...binder }: CountedRow): BinderSummary {
+  return {
+    ...binder,
+    card_count: binder_slots[0]?.count ?? 0,
+    goal_count: binder_targets[0]?.count ?? 0,
+    badges: binder_badges.flatMap((b) => (b.earned ? [{ id: b.user_badge_id, badge: b.earned.badge_code, x: b.x, y: b.y }] : [])),
+  };
 }
 
 export interface SlotCard {
@@ -44,12 +65,12 @@ export async function listMyBinders(): Promise<BinderSummary[]> {
   const db = await userDb();
   const { data, error } = await db
     .from("binders")
-    .select("*, binder_slots(count)")
+    .select(SUMMARY)
     .eq("owner_id", user.id)
     .order("created_at", { ascending: false });
   if (error) throw new Error(`Loading binders failed: ${error.message}`);
 
-  return data.map(({ binder_slots, ...binder }) => ({ ...binder, card_count: binder_slots[0]?.count ?? 0 }));
+  return data.map(summarize);
 }
 
 /** One of the user's binders, or null if it doesn't exist or isn't theirs. */
@@ -62,11 +83,9 @@ export async function getMyBinder(binderId: string): Promise<BinderSummary | nul
 /** A binder the visitor may see (theirs, public, or shared with them), or null. */
 export async function getVisibleBinder(binderId: string): Promise<BinderSummary | null> {
   const db = await userDb();
-  const { data, error } = await db.from("binders").select("*, binder_slots(count)").eq("id", binderId).maybeSingle();
+  const { data, error } = await db.from("binders").select(SUMMARY).eq("id", binderId).maybeSingle();
   if (error) throw new Error(`Loading binder failed: ${error.message}`);
-  if (!data) return null;
-  const { binder_slots, ...binder } = data;
-  return { ...binder, card_count: binder_slots[0]?.count ?? 0 };
+  return data ? summarize(data) : null;
 }
 
 export interface BinderWithOwner extends BinderSummary {
@@ -78,12 +97,12 @@ export async function listPublicBinders(ownerId: string): Promise<BinderSummary[
   const db = await userDb();
   const { data, error } = await db
     .from("binders")
-    .select("*, binder_slots(count)")
+    .select(SUMMARY)
     .eq("owner_id", ownerId)
     .eq("is_public", true)
     .order("created_at", { ascending: false });
   if (error) throw new Error(`Loading binders failed: ${error.message}`);
-  return data.map(({ binder_slots, ...binder }) => ({ ...binder, card_count: binder_slots[0]?.count ?? 0 }));
+  return data.map(summarize);
 }
 
 /** Binders other people shared with the signed-in user, most recent share first. */
@@ -93,16 +112,12 @@ export async function listSharedWithMe(): Promise<BinderWithOwner[]> {
   const db = await userDb();
   const { data, error } = await db
     .from("binder_shares")
-    .select("created_at, binder:binders(*, binder_slots(count))")
+    .select(`created_at, binder:binders(${SUMMARY})`)
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })
     .limit(200);
   if (error) throw new Error(`Loading shared binders failed: ${error.message}`);
-  const binders = data.flatMap(({ binder }) => {
-    if (!binder) return [];
-    const { binder_slots, ...rest } = binder;
-    return [{ ...rest, card_count: binder_slots[0]?.count ?? 0 }];
-  });
+  const binders = data.flatMap(({ binder }) => (binder ? [summarize(binder)] : []));
   const owners = await getProfilesById(binders.map((b) => b.owner_id));
   return binders.map((b) => ({ ...b, owner: owners.get(b.owner_id) ?? null }));
 }
@@ -191,6 +206,8 @@ export interface LinkedBinder {
   owner_username: string | null;
   owner_display_name: string | null;
   slots: FilledSlot[];
+  targets: TargetSlot[];
+  badges: PlacedBadge[];
 }
 
 const LINK_TOKEN = /^[A-Za-z0-9_-]{22}$/;
@@ -214,6 +231,30 @@ const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) ? v : null);
 const bool = (v: unknown): boolean => v === true;
 
+function parseCard(c: unknown): SlotCard | null {
+  if (!isRecord(c)) return null;
+  const id = str(c.id);
+  const displayName = str(c.display_name);
+  const name = str(c.name);
+  if (!id || !displayName || !name) return null;
+  return {
+    id,
+    display_name: displayName,
+    name,
+    rarity: str(c.rarity),
+    image_url: str(c.image_url),
+    image_source: str(c.image_source) ?? "tcgdex",
+    set_name: str(c.set_name),
+    has_normal: bool(c.has_normal),
+    has_holo: bool(c.has_holo),
+    has_reverse: bool(c.has_reverse),
+    has_first_edition: bool(c.has_first_edition),
+  };
+}
+
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const fraction = (v: unknown): number | null => (typeof v === "number" && v >= 0 && v <= 1 ? v : null);
+
 function parseLinkedBinder(data: unknown): LinkedBinder | null {
   if (!isRecord(data)) return null;
   const id = str(data.id);
@@ -225,37 +266,38 @@ function parseLinkedBinder(data: unknown): LinkedBinder | null {
 
   const slots: FilledSlot[] = [];
   for (const raw of data.slots) {
-    if (!isRecord(raw) || !isRecord(raw.card)) continue;
+    if (!isRecord(raw)) continue;
     const page = num(raw.page);
     const slot = num(raw.slot);
     const condition = str(raw.condition);
     const variant = str(raw.variant);
-    const c = raw.card;
-    const cardId = str(c.id);
-    const displayName = str(c.display_name);
-    const cardName = str(c.name);
-    if (page === null || slot === null || !condition || !variant || !cardId || !displayName || !cardName) continue;
-    slots.push({
-      page,
-      slot,
-      condition,
-      variant,
-      sleeve: str(raw.sleeve) ?? "clear",
-      card: {
-        id: cardId,
-        display_name: displayName,
-        name: cardName,
-        rarity: str(c.rarity),
-        image_url: str(c.image_url),
-        image_source: str(c.image_source) ?? "tcgdex",
-        set_name: str(c.set_name),
-        has_normal: bool(c.has_normal),
-        has_holo: bool(c.has_holo),
-        has_reverse: bool(c.has_reverse),
-        has_first_edition: bool(c.has_first_edition),
-      },
-    });
+    const card = parseCard(raw.card);
+    if (page === null || slot === null || !condition || !variant || !card) continue;
+    slots.push({ page, slot, condition, variant, sleeve: str(raw.sleeve) ?? "clear", card });
   }
+
+  const targets: TargetSlot[] = [];
+  for (const raw of list(data.targets)) {
+    if (!isRecord(raw)) continue;
+    const page = num(raw.page);
+    const slot = num(raw.slot);
+    const variant = str(raw.variant);
+    const card = parseCard(raw.card);
+    if (page === null || slot === null || !variant || !card) continue;
+    targets.push({ page, slot, variant, card });
+  }
+
+  const badges: PlacedBadge[] = [];
+  for (const raw of list(data.badges)) {
+    if (!isRecord(raw)) continue;
+    const badgeId = str(raw.id);
+    const badge = str(raw.badge);
+    const x = fraction(raw.x);
+    const y = fraction(raw.y);
+    if (!badgeId || !badge || x === null || y === null) continue;
+    badges.push({ id: badgeId, badge, x, y });
+  }
+
   return {
     id,
     name,
@@ -266,5 +308,70 @@ function parseLinkedBinder(data: unknown): LinkedBinder | null {
     owner_username: str(data.owner_username),
     owner_display_name: str(data.owner_display_name),
     slots,
+    targets,
+    badges,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Master Sets
+// ---------------------------------------------------------------------------
+
+export interface GoalBinder {
+  id: string;
+  have: number;
+  need: number;
+}
+
+/** The signed-in user's Master Set binder for a set, with progress; null if none or signed out. */
+export async function getMyGoalBinder(setId: string): Promise<GoalBinder | null> {
+  const user = await getCurrentUser();
+  if (!user) return null;
+  const db = await userDb();
+  const { data, error } = await db
+    .from("binders")
+    .select("id, binder_slots(count), binder_targets(count)")
+    .eq("owner_id", user.id)
+    .eq("goal_set_id", setId)
+    .maybeSingle();
+  if (error) throw new Error(`Loading Master Set failed: ${error.message}`);
+  if (!data) return null;
+  return { id: data.id, have: data.binder_slots[0]?.count ?? 0, need: data.binder_targets[0]?.count ?? 0 };
+}
+
+export interface TargetSlot {
+  page: number;
+  slot: number;
+  variant: string;
+  card: SlotCard;
+}
+
+/** The cards a Master Set binder's pockets are for (empty for ordinary binders). At most 200 pages × 9. */
+export async function getTargets(binderId: string): Promise<TargetSlot[]> {
+  const db = await userDb();
+  const targets: TargetSlot[] = [];
+  for (let from = 0; ; from += ROWS_PER_REQUEST) {
+    const { data, error } = await db
+      .from("binder_targets")
+      .select(`page, slot, variant, card:cards(${SLOT_CARD_FIELDS})`)
+      .eq("binder_id", binderId)
+      .order("page")
+      .order("slot")
+      .range(from, from + ROWS_PER_REQUEST - 1);
+    if (error) throw new Error(`Loading the set's cards failed: ${error.message}`);
+    for (const { card, ...target } of data) {
+      if (!card) continue;
+      const { set, ...rest } = card;
+      targets.push({ ...target, card: { ...rest, set_name: set?.name ?? null } });
+    }
+    if (data.length < ROWS_PER_REQUEST) return targets;
+  }
+}
+
+export interface PlacedBadge {
+  /** The earned badge's id. */
+  id: string;
+  badge: string;
+  x: number;
+  y: number;
 }

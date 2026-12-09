@@ -59,6 +59,15 @@ The catalogue is read-only for app users (row-level security); only the import s
   card types, `components/binders/cover-emblem.tsx`), or plain. The open binder starts on its closed front
   cover and ends on its closed back cover; `?page=back` opens the back, no `page` opens the front. The order of
   covers and pages is in `binders/[binderId]/book-layout.ts`.
+- **Master Sets** (`binders.goal_set_id`, `binder_targets`): "Start Master Set" on a set page calls
+  `start_master_set`, which makes a binder named after the set with one pocket per version of every card
+  (normal, holo, reverse holo, 1st edition, as the catalogue lists them), in set-number order. Missing cards
+  show in grey; a pocket takes only its own card and version (database trigger), so progress is filled pockets
+  out of targets. Versions come from TCGdex's data, which sometimes lists a version that wasn't printed.
+- **Badges** (`badges`, `user_badges`, `binder_badges`): completing a Master Set earns a Master Set Star,
+  awarded only by a database trigger and placed on the binder's front cover, where the owner can drag it (or
+  move it with the arrow keys). Earned stays earned if cards are later removed. Add future badges as rows in
+  `badges`, with their own award rule.
 - **Moving cards:** hold a card to lift it (`use-card-drag.ts`), drop it on another pocket to move or swap it
   (`move_binder_card`, one transaction), or outside the binder to remove it, with Undo. The card viewer also has a
   "Move to page / pocket" form for keyboard users.

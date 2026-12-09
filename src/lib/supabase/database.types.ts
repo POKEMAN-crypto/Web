@@ -27,7 +27,47 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "binder_links": {
+            "badges": {
+                  Row: {
+                    "code": string,"description": string,"name": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code": string,"description": string,"name": string
+                  }
+                  Update: {
+                    "code"?: string,"description"?: string,"name"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"binder_badges": {
+                  Row: {
+                    "binder_id": string,"user_badge_id": string,"x": number,"y": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "binder_id": string,"user_badge_id": string,"x": number,"y": number
+                  }
+                  Update: {
+                    "binder_id"?: string,"user_badge_id"?: string,"x"?: number,"y"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "binder_badges_binder_id_fkey"
+      columns: ["binder_id"]
+isOneToOne: false
+      referencedRelation: "binders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "binder_badges_user_badge_id_fkey"
+      columns: ["user_badge_id"]
+isOneToOne: true
+      referencedRelation: "user_badges"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"binder_links": {
                   Row: {
                     "binder_id": string,"created_at": string,"token": string
                   }
@@ -99,19 +139,51 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"binders": {
+                },"binder_targets": {
                   Row: {
-                    "cover_color": string,"cover_design": string,"created_at": string,"id": string,"is_public": boolean,"name": string,"owner_id": string,"page_count": number,"pockets": number,"updated_at": string
+                    "binder_id": string,"card_id": string,"page": number,"slot": number,"variant": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "cover_color"?: string,"cover_design"?: string,"created_at"?: string,"id"?: string,"is_public"?: boolean,"name": string,"owner_id"?: string,"page_count"?: number,"pockets": number,"updated_at"?: string
+                    "binder_id": string,"card_id": string,"page": number,"slot": number,"variant": string
                   }
                   Update: {
-                    "cover_color"?: string,"cover_design"?: string,"created_at"?: string,"id"?: string,"is_public"?: boolean,"name"?: string,"owner_id"?: string,"page_count"?: number,"pockets"?: number,"updated_at"?: string
+                    "binder_id"?: string,"card_id"?: string,"page"?: number,"slot"?: number,"variant"?: string
                   }
                   Relationships: [
-                    
+                    {
+      foreignKeyName: "binder_targets_binder_id_fkey"
+      columns: ["binder_id"]
+isOneToOne: false
+      referencedRelation: "binders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "binder_targets_card_id_fkey"
+      columns: ["card_id"]
+isOneToOne: false
+      referencedRelation: "cards"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"binders": {
+                  Row: {
+                    "cover_color": string,"cover_design": string,"created_at": string,"goal_set_id": string | null,"id": string,"is_public": boolean,"name": string,"owner_id": string,"page_count": number,"pockets": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cover_color"?: string,"cover_design"?: string,"created_at"?: string,"goal_set_id"?: string | null,"id"?: string,"is_public"?: boolean,"name": string,"owner_id"?: string,"page_count"?: number,"pockets": number,"updated_at"?: string
+                  }
+                  Update: {
+                    "cover_color"?: string,"cover_design"?: string,"created_at"?: string,"goal_set_id"?: string | null,"id"?: string,"is_public"?: boolean,"name"?: string,"owner_id"?: string,"page_count"?: number,"pockets"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "binders_goal_set_id_fkey"
+      columns: ["goal_set_id"]
+isOneToOne: false
+      referencedRelation: "card_sets"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"card_sets": {
                   Row: {
@@ -161,6 +233,32 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"user_badges": {
+                  Row: {
+                    "badge_code": string,"earned_at": string,"id": string,"set_id": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "badge_code": string,"earned_at"?: string,"id"?: string,"set_id"?: string | null,"user_id": string
+                  }
+                  Update: {
+                    "badge_code"?: string,"earned_at"?: string,"id"?: string,"set_id"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "user_badges_badge_code_fkey"
+      columns: ["badge_code"]
+isOneToOne: false
+      referencedRelation: "badges"
+      referencedColumns: ["code"]
+    },{
+      foreignKeyName: "user_badges_set_id_fkey"
+      columns: ["set_id"]
+isOneToOne: false
+      referencedRelation: "card_sets"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -177,6 +275,9 @@ isOneToOne: false
 { Args: { "p_lang"?: string,"p_limit"?: number,"p_offset"?: number,"p_tokens": (string)[] }; Returns: {
               "display_name": string,"has_first_edition": boolean,"has_holo": boolean,"has_normal": boolean,"has_reverse": boolean,"id": string,"image_source": string,"image_url": string,"lang": string,"local_id": string,"name": string,"rarity": string,"score": number,"set_code": string,"set_id": string,"set_name": string
             }[]
+                           },
+"start_master_set":
+{ Args: { "p_set_id": string }; Returns: string
                            }
           }
           Enums: {

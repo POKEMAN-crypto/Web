@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { coverEtch, coverSwatch } from "@/lib/binders/model";
+import { BadgeStar } from "./badge-star";
 import { CoverEmblem } from "./cover-emblem";
 
 /**
@@ -9,7 +10,18 @@ import { CoverEmblem } from "./cover-emblem";
  * hovered (styles: .binder-3d in globals.css). Purely decorative.
  * `children` sit on the front cover (e.g. a badge).
  */
-export function BinderCover({ color, design = "none", children }: { color: string; design?: string; children?: ReactNode }) {
+export function BinderCover({
+  color,
+  design = "none",
+  badges = [],
+  children,
+}: {
+  color: string;
+  design?: string;
+  /** Badges on the front cover, at fractions of its width and height. */
+  badges?: { id: string; x: number; y: number }[];
+  children?: ReactNode;
+}) {
   const style = { "--cover": coverSwatch(color), "--etch": coverEtch(color) } as CSSProperties;
   return (
     <div aria-hidden="true" className="binder-3d" style={style}>
@@ -22,6 +34,9 @@ export function BinderCover({ color, design = "none", children }: { color: strin
           <div className="binder-spine absolute inset-y-0 left-0 w-[11%]" />
           <div className="leather-stitch" style={{ left: "14%" }} />
           <CoverEmblem design={design} className="absolute left-[33%] top-[27%] w-[46%]" />
+          {badges.map((b) => (
+            <BadgeStar key={b.id} className="absolute w-[15%] -translate-x-1/2 -translate-y-1/2" style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%` }} />
+          ))}
           {children}
         </div>
       </div>

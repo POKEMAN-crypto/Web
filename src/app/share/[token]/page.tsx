@@ -66,6 +66,8 @@ async function SharedBinder({ params, searchParams }: Props) {
         coverDesign={binder.cover_design}
         name={binder.name}
         slots={binder.slots}
+        targets={binder.targets}
+        badges={binder.badges}
         initialPosition={position}
       />
     </div>

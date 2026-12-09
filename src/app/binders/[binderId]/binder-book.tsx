@@ -16,10 +16,12 @@ import { createPortal } from "react-dom";
 import { CardImage } from "@/components/cards/card-image";
 import { CardSleeve } from "@/components/cards/card-sleeve";
 import { foilFor } from "@/lib/cards/foil";
+import { BadgeStar } from "@/components/binders/badge-star";
 import { CoverEmblem } from "@/components/binders/cover-emblem";
+import { GoalMeter } from "@/components/binders/goal-meter";
 import { conditionLabel, coverEtch, coverSwatch, variantLabel } from "@/lib/binders/model";
-import type { FilledSlot } from "@/lib/binders/queries";
-import { clearSlot, moveCard, putCard } from "../actions";
+import type { FilledSlot, PlacedBadge, TargetSlot } from "@/lib/binders/queries";
+import { clearSlot, moveBadge, moveCard, putCard } from "../actions";
 import {
   FRONT_COVER,
   positionLabel,
@@ -36,6 +38,7 @@ import { CardDragContext, samePocket, useCardDrag, useCardDragContext, type Card
 import { usePageFlip, type Flip } from "./use-page-flip";
 
 type SlotMap = ReadonlyMap<string, FilledSlot>;
+type TargetMap = ReadonlyMap<string, TargetSlot>;
 type OpenPocket = (pocket: PocketRef) => void;
 
 interface BinderBookProps {
@@ -47,6 +50,10 @@ interface BinderBookProps {
   coverDesign: string;
   name: string;
   slots: FilledSlot[];
+  /** Master Set binders: the card each pocket is for. Their pockets are locked to those cards. */
+  targets?: TargetSlot[];
+  /** Badges on the front cover. */
+  badges?: PlacedBadge[];
   /** Where to open: -1 the front cover, a 0-based page, or pageCount for the back cover (see book-layout). */
   initialPosition: number;
 }
@@ -55,17 +62,35 @@ interface CoverInfo {
   color: string;
   design: string;
   name: string;
+  badges: PlacedBadge[];
+  /** The owner can move badges on the cover. */
+  onMoveBadge?: (id: string, x: number, y: number) => void;
 }
+
+const NO_TARGETS: TargetSlot[] = [];
+const NO_BADGES: PlacedBadge[] = [];
 
 /**
  * The open binder. Wide screens show a two-page spread that turns around the
  * spine; narrow screens show one page that turns from its left edge. Both are
  * rendered and CSS shows one, so the server HTML matches every screen size.
  */
-export function BinderBook({ binderId, pockets, pageCount, coverColor, coverDesign, name, slots, initialPosition }: BinderBookProps) {
+export function BinderBook({
+  binderId,
+  pockets,
+  pageCount,
+  coverColor,
+  coverDesign,
+  name,
+  slots,
+  targets = NO_TARGETS,
+  badges = NO_BADGES,
+  initialPosition,
+}: BinderBookProps) {
   const editable = binderId !== undefined;
+  const locked = targets.length > 0;
   const [position, setPosition] = useState(() => Math.min(Math.max(initialPosition, FRONT_COVER), pageCount));
-  const cover = useMemo<CoverInfo>(() => ({ color: coverColor, design: coverDesign, name }), [coverColor, coverDesign, name]);
+  const targetMap = useMemo<TargetMap>(() => new Map(targets.map((t) => [key(t), t])), [targets]);
   const [active, setActive] = useState<{ pocket: PocketRef; mode: "inspect" | "edit" } | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [, startTransition] = useTransition();
@@ -75,6 +100,39 @@ export function BinderBook({ binderId, pockets, pageCount, coverColor, coverDesi
   const [shownSlots, applyChange] = useOptimistic(slots, applySlotChange);
   const bySlot = useMemo<SlotMap>(() => new Map(shownSlots.map((s) => [key(s), s])), [shownSlots]);
   const activeFilled = active ? (bySlot.get(key(active.pocket)) ?? null) : null;
+
+  // Master Set progress follows each change at once. Completing it while the
+  // binder is open shows a banner (the star itself comes from the database).
+  const complete = locked && shownSlots.length >= targets.length;
+  const [completeOnOpen] = useState(complete);
+  const [celebrated, setCelebrated] = useState(false);
+
+  // Badge moves show at once and are saved in the background.
+  const [badgeMoves, setBadgeMoves] = useState<Record<string, { x: number; y: number }>>({});
+  const onMoveBadge = useCallback(
+    (id: string, x: number, y: number) => {
+      if (!binderId) return;
+      setBadgeMoves((m) => ({ ...m, [id]: { x, y } }));
+      startTransition(async () => {
+        const result = await moveBadge({ binderId, badgeId: id, x, y });
+        if (!result.ok) {
+          setBadgeMoves((m) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== id)));
+          setNotice({ kind: "error", text: result.error });
+        }
+      });
+    },
+    [binderId],
+  );
+  const cover = useMemo<CoverInfo>(
+    () => ({
+      color: coverColor,
+      design: coverDesign,
+      name,
+      badges: badges.map((b) => ({ ...b, ...badgeMoves[b.id] })),
+      onMoveBadge: editable ? onMoveBadge : undefined,
+    }),
+    [coverColor, coverDesign, name, badges, badgeMoves, editable, onMoveBadge],
+  );
 
   const goTo = useCallback(
     (p: number) => {
@@ -154,10 +212,23 @@ export function BinderBook({ binderId, pockets, pageCount, coverColor, coverDesi
 
   const { api: dragApi, floatRef, swingRef, isDragging } = useCardDrag({ onDrop: move, onRemove: remove, onEdge: turnFromEdge });
 
-  const shared = { pockets, pageCount, cover, slots: bySlot, onOpen: openPocket, editable, isDragging, registerControls };
+  const shared = { pockets, pageCount, cover, slots: bySlot, targets: targetMap, locked, onOpen: openPocket, editable, isDragging, registerControls };
 
   return (
     <CardDragContext.Provider value={dragApi}>
+      {locked && <GoalMeter have={shownSlots.length} need={targets.length} className="mx-auto mb-5 max-w-md" />}
+      {complete && !completeOnOpen && !celebrated && (
+        <div role="status" className="mx-auto mb-5 flex max-w-md items-center gap-3 rounded-xl border border-[#c9a227]/50 bg-[#c9a227]/10 px-4 py-3 text-sm">
+          <BadgeStar className="h-8 w-8 shrink-0" />
+          <p className="min-w-0 flex-1">
+            <span className="font-semibold">Master Set complete!</span> You earned a Master Set Star. It&apos;s on the front cover: drag it
+            wherever you like.
+          </p>
+          <button type="button" onClick={() => setCelebrated(true)} aria-label="Dismiss" className="shrink-0 text-muted hover:text-foreground">
+            ✕
+          </button>
+        </div>
+      )}
       <div className="hidden lg:block">
         <SpreadBook {...shared} position={position} onPosition={goTo} />
       </div>
@@ -165,9 +236,11 @@ export function BinderBook({ binderId, pockets, pageCount, coverColor, coverDesi
         <SingleBook {...shared} position={position} onPosition={goTo} />
       </div>
       <p className="mt-3 text-center text-xs text-muted">
-        {editable
-          ? "Hold a card to pick it up: drop it on another pocket to move it, or outside the binder to remove it."
-          : "Tap or click a card to look at it closely."}
+        {editable && locked
+          ? "Tap a grey card when you have it to add it to your Master Set."
+          : editable
+            ? "Hold a card to pick it up: drop it on another pocket to move it, or outside the binder to remove it."
+            : "Tap or click a card to look at it closely."}
       </p>
 
       {dragApi.state && <FloatingCard state={dragApi.state} floatRef={floatRef} swingRef={swingRef} />}
@@ -181,10 +254,12 @@ export function BinderBook({ binderId, pockets, pageCount, coverColor, coverDesi
               ? {
                   pageCount,
                   pockets,
-                  onMove: (to) => {
-                    setActive(null);
-                    move(active.pocket, to);
-                  },
+                  onMove: locked
+                    ? undefined
+                    : (to) => {
+                        setActive(null);
+                        move(active.pocket, to);
+                      },
                   onEdit: () => setActive({ pocket: active.pocket, mode: "edit" }),
                 }
               : undefined
@@ -197,6 +272,7 @@ export function BinderBook({ binderId, pockets, pageCount, coverColor, coverDesi
           binderId={binderId}
           pocket={active.pocket}
           filled={activeFilled}
+          target={targetMap.get(key(active.pocket)) ?? null}
           onClose={close}
         />
       ) : null}
@@ -314,6 +390,8 @@ interface BookProps {
   pageCount: number;
   cover: CoverInfo;
   slots: SlotMap;
+  targets: TargetMap;
+  locked: boolean;
   onOpen: OpenPocket;
   editable: boolean;
   position: number;
@@ -329,7 +407,7 @@ const pagesOn = (faces: Face[]) => faces.flatMap((f) => (f.kind === "page" ? [f.
 // back cover (face numbering: book-layout.ts).
 // ---------------------------------------------------------------------------
 
-function SpreadBook({ pockets, pageCount, cover, slots, onOpen, editable, position, onPosition, isDragging, registerControls }: BookProps) {
+function SpreadBook({ pockets, pageCount, cover, slots, targets, locked, onOpen, editable, position, onPosition, isDragging, registerControls }: BookProps) {
   const spreads = spreadCount(pageCount);
   const last = spreads - 1;
   const current = spreadOf(position, pageCount);
@@ -350,7 +428,7 @@ function SpreadBook({ pockets, pageCount, cover, slots, onOpen, editable, positi
   );
 
   const face = (n: number) => spreadFace(n, pageCount);
-  const pageProps = { pockets, pageCount, slots, onOpen, editable };
+  const pageProps = { pockets, pageCount, slots, targets, locked, onOpen, editable };
   // While turning between spreads a and a+1, the left of a and the right of a+1
   // lie underneath and the sheet carries the right of a / left of a+1.
   const leftNo = flip ? flip.a * 2 - 1 : current * 2 - 1;
@@ -445,7 +523,7 @@ function TurnShadow({ flip }: { flip: Flip }) {
 // from its left edge.
 // ---------------------------------------------------------------------------
 
-function SingleBook({ pockets, pageCount, cover, slots, onOpen, editable, position, onPosition, isDragging, registerControls }: BookProps) {
+function SingleBook({ pockets, pageCount, cover, slots, targets, locked, onOpen, editable, position, onPosition, isDragging, registerControls }: BookProps) {
   const units = pageCount + 2;
   const unit = position + 1;
   const commit = useCallback((u: number) => onPosition(u - 1), [onPosition]);
@@ -462,7 +540,7 @@ function SingleBook({ pockets, pageCount, cover, slots, onOpen, editable, positi
       }),
     [registerControls, next, prev, unit, units],
   );
-  const pageProps = { pockets, pageCount, slots, onOpen, editable };
+  const pageProps = { pockets, pageCount, slots, targets, locked, onOpen, editable };
   const under = singleFace(flip ? flip.a + 1 : unit, pageCount);
   const label = positionLabel(position, pageCount);
 
@@ -574,6 +652,9 @@ function CoverPanel({ kind, side, cover, onActivate }: { kind: "front" | "back" 
     <div style={style} className={`leather absolute z-[1] ${PANEL_ROUND[side]}`}>
       {/* On phones the binder's own stitching already runs around the cover. */}
       {side !== "single" && <div aria-hidden="true" className="leather-stitch" />}
+      {kind === "front" && cover.badges.length > 0 && (
+        <CoverBadges badges={cover.badges} onMove={onActivate ? cover.onMoveBadge : undefined} />
+      )}
       {kind === "front" && (
         <div aria-hidden="true" className="absolute inset-0 flex flex-col items-center justify-center gap-[6%] px-[14%] text-center">
           <CoverEmblem design={cover.design} className="w-[46%]" />
@@ -607,6 +688,10 @@ interface PageCommon {
   pockets: number;
   pageCount: number;
   slots: SlotMap;
+  /** Master Set binders: the card each pocket is for. */
+  targets: TargetMap;
+  /** Master Set binder: cards stay in their pockets (no moving). */
+  locked: boolean;
   onOpen: OpenPocket;
 }
 
@@ -624,7 +709,7 @@ const SIDE_SHADE = {
 } as const;
 
 /** One binder page. Memoised: turning re-renders the book on every frame. */
-const BinderPage = memo(function BinderPage({ index, side, interactive, editable, pockets, pageCount, slots, onOpen }: BinderPageProps) {
+const BinderPage = memo(function BinderPage({ index, side, interactive, editable, pockets, pageCount, slots, targets, locked, onOpen }: BinderPageProps) {
   const exists = index >= 0 && index < pageCount;
   return (
     <section
@@ -638,7 +723,16 @@ const BinderPage = memo(function BinderPage({ index, side, interactive, editable
           <ol className={`grid gap-[2.6cqw] ${pockets === 12 ? "grid-cols-4" : "grid-cols-3"}`}>
             {Array.from({ length: pockets }, (_, slot) => (
               <li key={slot}>
-                <Pocket page={index} slot={slot} filled={slots.get(`${index}:${slot}`) ?? null} interactive={interactive} editable={editable} onOpen={onOpen} />
+                <Pocket
+                  page={index}
+                  slot={slot}
+                  filled={slots.get(`${index}:${slot}`) ?? null}
+                  target={targets.get(`${index}:${slot}`) ?? null}
+                  interactive={interactive}
+                  editable={editable}
+                  locked={locked}
+                  onOpen={onOpen}
+                />
               </li>
             ))}
           </ol>
@@ -656,8 +750,11 @@ interface PocketProps {
   page: number;
   slot: number;
   filled: FilledSlot | null;
+  /** Master Set binders: the card this pocket is for, shown in grey until it's filled. */
+  target: TargetSlot | null;
   interactive: boolean;
   editable: boolean;
+  locked: boolean;
   onOpen: OpenPocket;
 }
 
@@ -670,7 +767,7 @@ const SLEEVE_SHINE = (
   />
 );
 
-function Pocket({ page, slot, filled, interactive, editable, onOpen }: PocketProps) {
+function Pocket({ page, slot, filled, target, interactive, editable, locked, onOpen }: PocketProps) {
   const drag = useCardDragContext();
   const where = `Page ${page + 1}, pocket ${slot + 1}`;
   const open = () => onOpen({ page, slot });
@@ -679,8 +776,33 @@ function Pocket({ page, slot, filled, interactive, editable, onOpen }: PocketPro
   const isSource = interactive && lifted !== null && samePocket(lifted.from, here);
   const isTarget = interactive && lifted !== null && !isSource && samePocket(lifted.over, here);
   // Only pockets you can drop into carry their position for the drag engine.
-  const dropProps = interactive && editable ? { "data-pocket": "", "data-page": page, "data-slot": slot } : {};
+  const dropProps = interactive && editable && !locked ? { "data-pocket": "", "data-page": page, "data-slot": slot } : {};
   const highlight = isTarget ? "ring-2 ring-accent ring-offset-2 ring-offset-[#15171c]" : "";
+
+  if (!filled && target) {
+    const version = target.variant !== "normal" ? variantLabel(target.variant) : null;
+    const body = (
+      <>
+        <span data-card-face="" className="block rounded-[4.5%/3.2%] opacity-45 grayscale transition-[filter,opacity] duration-300 group-hover:opacity-70">
+          <CardImage imageUrl={target.card.image_url} imageSource={target.card.image_source} alt="" quality="low" sizes="(min-width: 1024px) 11vw, 30vw" />
+        </span>
+        {version && (
+          <span className="absolute bottom-[6%] left-[6%] rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-white/80">{version}</span>
+        )}
+        {SLEEVE_SHINE}
+      </>
+    );
+    const label = `${where}: ${target.card.display_name}${version ? `, ${version}` : ""}, not collected yet`;
+    return interactive && editable ? (
+      <button type="button" onClick={open} aria-label={`${label}. Add it`} className={`group ${SLEEVE}`}>
+        {body}
+      </button>
+    ) : (
+      <div role="img" aria-label={label} className={SLEEVE}>
+        {body}
+      </div>
+    );
+  }
 
   if (!filled || isSource) {
     const body = (
@@ -734,7 +856,7 @@ function Pocket({ page, slot, filled, interactive, editable, onOpen }: PocketPro
     <button
       type="button"
       onClick={open}
-      onPointerDown={editable ? (e) => drag.onPocketPointerDown(e, here, filled) : undefined}
+      onPointerDown={editable && !locked ? (e) => drag.onPocketPointerDown(e, here, filled) : undefined}
       onContextMenu={editable ? (e) => e.preventDefault() : undefined}
       aria-label={`${where}: ${filled.card.display_name}, ${conditionLabel(filled.condition)}${variant ? `, ${variant}` : ""}. Inspect`}
       className={`${SLEEVE} transition-transform hover:-translate-y-0.5 ${highlight} ${isTarget ? "scale-[0.97]" : ""}`}
@@ -744,6 +866,87 @@ function Pocket({ page, slot, filled, interactive, editable, onOpen }: PocketPro
     </button>
   ) : (
     <div className={SLEEVE}>{body}</div>
+  );
+}
+
+const clampBadge = (n: number) => Math.min(0.94, Math.max(0.06, n));
+const BADGE_STEP = 0.02;
+
+/**
+ * Badges on the front cover. The owner drags them (or focuses one and uses the
+ * arrow keys); each move is saved when it ends.
+ */
+function CoverBadges({ badges, onMove }: { badges: PlacedBadge[]; onMove?: (id: string, x: number, y: number) => void }) {
+  const layer = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<{ id: string; x: number; y: number } | null>(null);
+
+  function pointAt(e: { clientX: number; clientY: number }) {
+    const r = layer.current?.getBoundingClientRect();
+    if (!r || r.width === 0 || r.height === 0) return null;
+    return { x: clampBadge((e.clientX - r.left) / r.width), y: clampBadge((e.clientY - r.top) / r.height) };
+  }
+
+  return (
+    <div ref={layer} className="pointer-events-none absolute inset-0 z-[3]">
+      {badges.map((b) => {
+        const at = drag?.id === b.id ? drag : b;
+        const place = "absolute w-[13%] max-w-16 -translate-x-1/2 -translate-y-1/2";
+        const style = { left: `${at.x * 100}%`, top: `${at.y * 100}%` };
+        if (!onMove) {
+          return (
+            <span key={b.id} role="img" aria-label="Master Set Star" className={place} style={style}>
+              <BadgeStar className="block w-full" />
+            </span>
+          );
+        }
+        return (
+          <button
+            key={b.id}
+            type="button"
+            aria-label="Master Set Star. Drag it, or use the arrow keys, to move it on the cover."
+            style={style}
+            className={`${place} pointer-events-auto cursor-grab touch-none rounded-full active:cursor-grabbing focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
+              drag?.id === b.id ? "scale-110" : "transition-transform hover:scale-105"
+            }`}
+            onPointerDown={(e) => {
+              // The star, not a page turn.
+              e.stopPropagation();
+              setDrag({ id: b.id, x: b.x, y: b.y });
+              try {
+                // Keep following the pointer if it slips off the star.
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // The pointer is already gone; pointerup/cancel end the drag.
+              }
+            }}
+            onPointerMove={(e) => {
+              if (drag?.id !== b.id) return;
+              const p = pointAt(e);
+              if (p) setDrag({ id: b.id, ...p });
+            }}
+            onPointerUp={(e) => {
+              e.stopPropagation();
+              if (drag?.id !== b.id) return;
+              setDrag(null);
+              if (drag.x !== b.x || drag.y !== b.y) onMove(b.id, drag.x, drag.y);
+            }}
+            onPointerCancel={() => setDrag(null)}
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              const dx = e.key === "ArrowLeft" ? -BADGE_STEP : e.key === "ArrowRight" ? BADGE_STEP : 0;
+              const dy = e.key === "ArrowUp" ? -BADGE_STEP : e.key === "ArrowDown" ? BADGE_STEP : 0;
+              if (!dx && !dy) return;
+              // Arrow keys move the star here, not the binder's pages.
+              e.preventDefault();
+              e.stopPropagation();
+              onMove(b.id, clampBadge(b.x + dx), clampBadge(b.y + dy));
+            }}
+          >
+            <BadgeStar className="pointer-events-none block w-full" />
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
