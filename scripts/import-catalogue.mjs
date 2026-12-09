@@ -4,7 +4,8 @@
 //   node scripts/import-catalogue.mjs            fetch (cached) + build + report, no database writes
 //   node scripts/import-catalogue.mjs --write    ...and upsert into Supabase
 //   --refresh   re-download cards already in the cache
-//   --lang=en   limit to one language
+//   --lang=ja   import Japanese instead (default: English only; Japanese is
+//               switched off on the site until it has a good image source)
 //
 // Card JSON is cached under .cache/tcgdex/ so re-runs only download new cards.
 
@@ -15,6 +16,7 @@ import { buildDisplayName, normalizeNumber, normalizeText } from "../src/lib/cat
 
 const API = "https://api.tcgdex.net/v2";
 const LANGS = ["en", "ja"];
+const DEFAULT_LANGS = ["en"];
 const EXCLUDED_SERIES = new Set(["tcgp"]); // Pokémon TCG Pocket: digital-only cards
 const CONCURRENCY = 8;
 const CACHE_DIR = path.resolve(".cache/tcgdex");
@@ -28,7 +30,7 @@ const args = new Set(process.argv.slice(2));
 const WRITE = args.has("--write");
 const REFRESH = args.has("--refresh");
 const langArg = [...args].find((a) => a.startsWith("--lang="))?.slice("--lang=".length);
-const langs = langArg ? LANGS.filter((l) => l === langArg) : LANGS;
+const langs = langArg ? LANGS.filter((l) => l === langArg) : DEFAULT_LANGS;
 if (langs.length === 0) throw new Error(`Unknown language: ${langArg}`);
 
 // ---------------------------------------------------------------------------

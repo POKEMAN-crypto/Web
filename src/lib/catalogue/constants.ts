@@ -3,6 +3,21 @@ export type CardLang = (typeof CARD_LANGS)[number];
 
 export const LANG_LABELS: Record<CardLang, string> = { en: "English", ja: "Japanese" };
 
+/**
+ * Languages shown on the site. Japanese is supported by the schema and import
+ * but switched off until there's a good image source for it; add "ja" here
+ * (and import it with --lang=ja) to turn it back on.
+ */
+export const ENABLED_LANGS: readonly CardLang[] = ["en"];
+
+/** Whether the UI needs language filters at all. */
+export const HAS_LANG_CHOICE = ENABLED_LANGS.length > 1;
+
+/** Label for the sets index link, e.g. "English sets", or "All sets" with one language. */
+export function setsIndexLabel(lang: CardLang): string {
+  return HAS_LANG_CHOICE ? `${LANG_LABELS[lang]} sets` : "All sets";
+}
+
 /** Cache tag for everything derived from the imported catalogue. */
 export const CATALOGUE_TAG = "catalogue";
 
@@ -12,8 +27,9 @@ export function isCardLang(value: unknown): value is CardLang {
   return CARD_LANGS.some((lang) => lang === value);
 }
 
+/** A language from a URL, accepted only if it is enabled on the site. */
 export function parseLang(value: unknown): CardLang | null {
-  return isCardLang(value) ? value : null;
+  return isCardLang(value) && ENABLED_LANGS.includes(value) ? value : null;
 }
 
 /** Positive integer page number from a search param, defaulting to 1. */

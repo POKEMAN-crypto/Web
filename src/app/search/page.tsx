@@ -5,12 +5,12 @@ import { CardGrid } from "@/components/cards/card-grid";
 import { SearchBox } from "@/components/search/search-box";
 import { searchHref } from "@/lib/catalogue/search-href";
 import { SegmentedLinks } from "@/components/ui/segmented-links";
-import { LANG_LABELS, parseLang, parsePage, type CardLang } from "@/lib/catalogue/constants";
+import { ENABLED_LANGS, HAS_LANG_CHOICE, LANG_LABELS, parseLang, parsePage, type CardLang } from "@/lib/catalogue/constants";
 import { searchCards } from "@/lib/catalogue/queries";
 
 export const metadata: Metadata = {
   title: "Search cards",
-  description: "Search every English and Japanese Pokémon card by name, set code and number.",
+  description: "Search every English Pokémon card by name, set code and number.",
 };
 
 export default function SearchPage({ searchParams }: PageProps<"/search">) {
@@ -27,21 +27,25 @@ export default function SearchPage({ searchParams }: PageProps<"/search">) {
 async function SearchContent({ searchParams }: Pick<PageProps<"/search">, "searchParams">) {
   const params = await searchParams;
   const query = typeof params.q === "string" ? params.q.slice(0, 120) : "";
-  const lang = parseLang(params.lang);
+  const chosenLang = parseLang(params.lang);
+  // With a single enabled language, always search just that one.
+  const lang = HAS_LANG_CHOICE ? chosenLang : ENABLED_LANGS[0];
   const page = parsePage(params.page);
 
   const langOptions = [
-    { label: "All", href: searchHref(query), active: lang === null },
-    ...(["en", "ja"] as const).map((l) => ({ label: LANG_LABELS[l], href: searchHref(query, l), active: lang === l })),
+    { label: "All", href: searchHref(query), active: chosenLang === null },
+    ...ENABLED_LANGS.map((l) => ({ label: LANG_LABELS[l], href: searchHref(query, l), active: chosenLang === l })),
   ];
 
   return (
     <>
       <div className="space-y-3">
-        <SearchBox defaultQuery={query} lang={lang} live autoFocus={!query} />
-        <div className="pt-4">
-          <SegmentedLinks label="Card language" options={langOptions} />
-        </div>
+        <SearchBox defaultQuery={query} lang={chosenLang} live autoFocus={!query} />
+        {HAS_LANG_CHOICE && (
+          <div className="pt-4">
+            <SegmentedLinks label="Card language" options={langOptions} />
+          </div>
+        )}
       </div>
       {query.trim() ? (
         <Suspense key={`${query}|${lang}|${page}`} fallback={<ResultsSkeleton />}>
@@ -68,7 +72,7 @@ async function Results({ query, lang, page }: { query: string; lang: CardLang | 
     );
   }
 
-  const base = new URLSearchParams({ q: query, ...(lang ? { lang } : {}) });
+  const base = new URLSearchParams({ q: query, ...(HAS_LANG_CHOICE && lang ? { lang } : {}) });
   const pageHref = (p: number) => `/search?${new URLSearchParams({ ...Object.fromEntries(base), page: String(p) })}`;
 
   return (

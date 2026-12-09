@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { CardImage } from "@/components/cards/card-image";
-import { LANG_LABELS, cardImageUrl, parseLang } from "@/lib/catalogue/constants";
+import { LANG_LABELS, cardImageUrl, parseLang, setsIndexLabel } from "@/lib/catalogue/constants";
 import { getCard } from "@/lib/catalogue/queries";
 
 type Props = PageProps<"/cards/[lang]/[cardId]">;
@@ -64,7 +64,7 @@ async function CardContent({ params }: Pick<Props, "params">) {
     <div className="space-y-6">
       <nav aria-label="Breadcrumb" className="text-sm text-muted">
         <Link href={`/sets?lang=${set.lang}`} className="hover:text-foreground">
-          {LANG_LABELS[lang]} sets
+          {setsIndexLabel(lang)}
         </Link>
         <span> / </span>
         <Link href={`/sets/${set.lang}/${encodeURIComponent(set.tcgdex_id)}`} className="hover:text-foreground">

@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CardGrid } from "@/components/cards/card-grid";
 import { SetLogo } from "@/components/sets/set-logo";
-import { LANG_LABELS, parseLang, setAssetUrl } from "@/lib/catalogue/constants";
+import { parseLang, setAssetUrl, setsIndexLabel } from "@/lib/catalogue/constants";
 import { getSetWithCards } from "@/lib/catalogue/queries";
 
 type Props = PageProps<"/sets/[lang]/[setId]">;
@@ -44,7 +44,7 @@ async function SetContent({ params }: Pick<Props, "params">) {
     <div className="space-y-8">
       <nav aria-label="Breadcrumb" className="text-sm text-muted">
         <Link href={`/sets?lang=${set.lang}`} className="hover:text-foreground">
-          {LANG_LABELS[parseLang(set.lang) ?? "en"]} sets
+          {setsIndexLabel(parseLang(set.lang) ?? "en")}
         </Link>
         {set.series_name && <span> / {set.series_name}</span>}
       </nav>

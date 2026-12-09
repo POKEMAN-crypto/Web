@@ -20,7 +20,7 @@ A tool for Pokémon card collectors: search every card by its Cardmarket-style n
 | `npm run lint` | ESLint |
 | `npm run typecheck` | Route types + TypeScript |
 | `npm run import:catalogue` | Dry run of the card import: downloads into `.cache/` and prints a report, writes nothing |
-| `npm run import:catalogue -- --write` | Import and upsert sets and cards into Supabase (`--lang=en` / `--lang=ja` to limit) |
+| `npm run import:catalogue -- --write` | Import and upsert sets and cards into Supabase (English by default; `--lang=ja` for Japanese) |
 | `npm run db:types` | Regenerate `src/lib/supabase/database.types.ts` from the linked database |
 
 Database changes live in `supabase/migrations/` and are applied with
@@ -28,7 +28,9 @@ Database changes live in `supabase/migrations/` and are applied with
 
 ## Card data
 
-- **Catalogue:** [TCGdex](https://tcgdex.dev) (English + Japanese). Pokémon TCG Pocket (digital-only) is excluded.
+- **Catalogue:** [TCGdex](https://tcgdex.dev), English only for now. Pokémon TCG Pocket (digital-only) is excluded.
+  Japanese is supported by the schema and import (`--lang=ja`) but switched off (`ENABLED_LANGS` in
+  `src/lib/catalogue/constants.ts`) because TCGdex has no image for ~70% of Japanese cards.
 - **Images:** TCGdex; for English cards TCGdex has no image of, [pokemontcg.io](https://pokemontcg.io) is used after
   confirming the image exists. The source is stored per card (`cards.image_source`).
 - **Names:** `Name (SETCODE number)`, using TCGdex's official set abbreviation. Sets without one fall back to

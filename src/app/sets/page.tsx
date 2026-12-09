@@ -3,12 +3,12 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { SetLogo } from "@/components/sets/set-logo";
 import { SegmentedLinks } from "@/components/ui/segmented-links";
-import { CARD_LANGS, LANG_LABELS, parseLang, type CardLang } from "@/lib/catalogue/constants";
+import { ENABLED_LANGS, HAS_LANG_CHOICE, LANG_LABELS, parseLang, type CardLang } from "@/lib/catalogue/constants";
 import { listSets, type CardSet } from "@/lib/catalogue/queries";
 
 export const metadata: Metadata = {
   title: "All sets",
-  description: "Every Pokémon TCG set in English and Japanese, grouped by series.",
+  description: "Every English Pokémon TCG set, grouped by series.",
 };
 
 export default function SetsPage({ searchParams }: PageProps<"/sets">) {
@@ -23,13 +23,15 @@ export default function SetsPage({ searchParams }: PageProps<"/sets">) {
 }
 
 async function SetsContent({ searchParams }: Pick<PageProps<"/sets">, "searchParams">) {
-  const lang = parseLang((await searchParams).lang) ?? "en";
+  const lang = parseLang((await searchParams).lang) ?? ENABLED_LANGS[0];
   return (
     <>
-      <SegmentedLinks
-        label="Card language"
-        options={CARD_LANGS.map((l) => ({ label: LANG_LABELS[l], href: `/sets?lang=${l}`, active: l === lang }))}
-      />
+      {HAS_LANG_CHOICE && (
+        <SegmentedLinks
+          label="Card language"
+          options={ENABLED_LANGS.map((l) => ({ label: LANG_LABELS[l], href: `/sets?lang=${l}`, active: l === lang }))}
+        />
+      )}
       <SetList lang={lang} />
     </>
   );
