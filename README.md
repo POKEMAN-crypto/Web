@@ -1,36 +1,38 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TCG Binder
 
-## Getting Started
+A tool for Pokémon card collectors: search every card by its Cardmarket-style name
+(e.g. `Slaking (RS 12)`), browse sets, and (coming next) build virtual 3D binders.
 
-First, run the development server:
+**Stack:** Next.js 16 (App Router, Cache Components) · TypeScript · Tailwind CSS 4 · Supabase (Postgres)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Setup
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+1. `npm install`
+2. Copy `.env.example` to `.env.local` and fill in the Supabase values. Never commit `.env.local`.
+3. Link the Supabase CLI once: `npx supabase login`, then `npx supabase link`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Commands
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Dev server on http://localhost:3000 |
+| `npm run build` | Production build |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | Route types + TypeScript |
+| `npm run import:catalogue` | Dry run of the card import: downloads into `.cache/` and prints a report, writes nothing |
+| `npm run import:catalogue -- --write` | Import and upsert sets and cards into Supabase (`--lang=en` / `--lang=ja` to limit) |
+| `npm run db:types` | Regenerate `src/lib/supabase/database.types.ts` from the linked database |
 
-## Learn More
+Database changes live in `supabase/migrations/` and are applied with
+`npx supabase db push --remote` (reads `SUPABASE_DB_PASSWORD` from the environment).
 
-To learn more about Next.js, take a look at the following resources:
+## Card data
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- **Catalogue:** [TCGdex](https://tcgdex.dev) (English + Japanese). Pokémon TCG Pocket (digital-only) is excluded.
+- **Images:** TCGdex; for English cards TCGdex has no image of, [pokemontcg.io](https://pokemontcg.io) is used after
+  confirming the image exists. The source is stored per card (`cards.image_source`).
+- **Names:** `Name (SETCODE number)`, using TCGdex's official set abbreviation. Sets without one fall back to
+  `Name (number)`; verified Cardmarket codes can be added in `data/set-code-overrides.json`.
+- Rarity spellings are normalized during import (see `RARITY_FIXES` in `scripts/import-catalogue.mjs`).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The catalogue is read-only for app users (row-level security); only the import script, using the secret key, writes it.
