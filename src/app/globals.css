@@ -228,3 +228,26 @@ body {
     rgb(0 0 0 / 0.45)
   );
 }
+
+/* A binder card lifted out of its pocket: springs up, tips a little, and its
+   shadow spreads as it rises. Pivots where it was grabbed (set inline). */
+@keyframes card-lift {
+  from {
+    transform: scale(1) rotate(0deg);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  }
+  to {
+    transform: scale(1.08) rotate(-3deg);
+    box-shadow: 0 30px 44px -10px rgb(0 0 0 / 0.75), 0 10px 16px -6px rgb(0 0 0 / 0.4);
+  }
+}
+.card-lift {
+  animation: card-lift 280ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-lift {
+    animation: none;
+    transform: scale(1.04);
+    box-shadow: 0 20px 30px -10px rgb(0 0 0 / 0.7);
+  }
+}

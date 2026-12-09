@@ -121,7 +121,7 @@ export function BinderBook({ binderId, pockets, pageCount, coverColor, slots, in
     flipControls.current[mode]?.[direction]();
   }, []);
 
-  const { api: dragApi, floatRef, isDragging } = useCardDrag({ onDrop: move, onRemove: remove, onEdge: turnFromEdge });
+  const { api: dragApi, floatRef, swingRef, isDragging } = useCardDrag({ onDrop: move, onRemove: remove, onEdge: turnFromEdge });
 
   const shared = { pockets, pageCount, coverColor, slots: bySlot, onOpen: openPocket, isDragging, registerControls };
 
@@ -137,7 +137,7 @@ export function BinderBook({ binderId, pockets, pageCount, coverColor, slots, in
         Hold a card to pick it up: drop it on another pocket to move it, or outside the binder to remove it.
       </p>
 
-      {dragApi.state && <FloatingCard state={dragApi.state} floatRef={floatRef} />}
+      {dragApi.state && <FloatingCard state={dragApi.state} floatRef={floatRef} swingRef={swingRef} />}
       <NoticeBar notice={notice} onUndo={undoRemove} onDismiss={dismissNotice} />
 
       {active?.mode === "inspect" && activeFilled ? (
@@ -226,27 +226,42 @@ function NoticeBar({ notice, onUndo, onDismiss }: { notice: Notice | null; onUnd
   );
 }
 
-/** The lifted card, following the pointer above everything else. */
-function FloatingCard({ state, floatRef }: { state: CardDragState; floatRef: (el: HTMLDivElement | null) => void }) {
-  const removing = state.over === "remove";
+/**
+ * The lifted card, following the pointer above everything else. Three layers:
+ * position (moved per pointer event), swing (tilts with sideways speed), and
+ * the card itself (springs up on lift, pivoting where it was grabbed).
+ */
+function FloatingCard({
+  state,
+  floatRef,
+  swingRef,
+}: {
+  state: CardDragState;
+  floatRef: (el: HTMLDivElement | null) => void;
+  swingRef: (el: HTMLDivElement | null) => void;
+}) {
+  const removing = state.over === "remove" || state.settling === "remove";
+  const origin = `${state.grabX}px ${state.grabY}px`;
   return createPortal(
     <div
       ref={floatRef}
       aria-hidden="true"
-      className="pointer-events-none fixed left-0 top-0 z-[70] will-change-transform"
+      className="pointer-events-none fixed left-0 top-0 z-[70] origin-top-left will-change-transform"
       style={{ width: state.width }}
     >
-      <div
-        className={`relative rounded-[4.5%/3.2%] shadow-[0_28px_40px_-8px_rgba(0,0,0,0.75)] transition-[filter,opacity] duration-150 ${
-          removing ? "opacity-75 [filter:grayscale(0.7)_brightness(0.65)]" : ""
-        }`}
-      >
-        <CardImage imageUrl={state.filled.card.image_url} imageSource={state.filled.card.image_source} alt="" quality="low" />
-        {removing && (
-          <span className="absolute inset-x-0 bottom-[8%] mx-auto w-fit rounded-md bg-danger px-2 py-1 text-[11px] font-semibold text-black">
-            Release to remove
-          </span>
-        )}
+      <div ref={swingRef} style={{ transformOrigin: origin }}>
+        <div data-float-card="" className="card-lift relative overflow-hidden rounded-[4.5%/3.2%]" style={{ transformOrigin: origin }}>
+          <div
+            className={`transition-[filter,opacity] duration-200 ${removing ? "opacity-75 [filter:grayscale(0.7)_brightness(0.65)]" : ""}`}
+          >
+            <CardImage imageUrl={state.filled.card.image_url} imageSource={state.filled.card.image_source} alt="" quality="low" />
+          </div>
+          {state.over === "remove" && (
+            <span className="absolute inset-x-0 bottom-[8%] mx-auto w-fit rounded-md bg-danger px-2 py-1 text-[11px] font-semibold text-black">
+              Release to remove
+            </span>
+          )}
+        </div>
       </div>
     </div>,
     document.body,
@@ -472,7 +487,7 @@ function Pocket({ page, slot, filled, interactive, onOpen }: PocketProps) {
   if (!filled || isSource) {
     const body = (
       <>
-        <span className="flex aspect-[63/88] w-full items-center justify-center rounded-[4.5%/3.2%] border border-dashed border-white/10 text-muted/60 transition-colors group-hover:border-accent/60 group-hover:text-accent">
+        <span data-card-face="" className="flex aspect-[63/88] w-full items-center justify-center rounded-[4.5%/3.2%] border border-dashed border-white/10 text-muted/60 transition-colors group-hover:border-accent/60 group-hover:text-accent">
           {!isSource && (
             <svg aria-hidden="true" viewBox="0 0 20 20" className="h-6 w-6">
               <path fill="currentColor" d="M10 4a1 1 0 0 1 1 1v4h4a1 1 0 1 1 0 2h-4v4a1 1 0 1 1-2 0v-4H5a1 1 0 1 1 0-2h4V5a1 1 0 0 1 1-1Z" />
