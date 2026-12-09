@@ -13,6 +13,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { buildDisplayName, normalizeNumber, normalizeText } from "../src/lib/catalogue/normalize.mjs";
+import { printedVersions } from "./printed-versions.mjs";
 
 const API = "https://api.tcgdex.net/v2";
 const LANGS = ["en", "ja"];
@@ -182,7 +183,6 @@ function buildSetRow(lang, set, overrides) {
  */
 function buildCardRow(lang, setRow, card) {
   const localId = String(card.localId);
-  const variants = card.variants ?? {};
   return {
     id: `${lang}:${card.id}`,
     lang,
@@ -201,10 +201,7 @@ function buildCardRow(lang, setRow, card) {
     hp: toInt(card.hp),
     types: Array.isArray(card.types) ? card.types : null,
     dex_ids: Array.isArray(card.dexId) ? card.dexId.map(toInt).filter((n) => n !== null) : null,
-    has_normal: Boolean(variants.normal),
-    has_holo: Boolean(variants.holo),
-    has_reverse: Boolean(variants.reverse),
-    has_first_edition: Boolean(variants.firstEdition),
+    ...printedVersions(lang, card),
     cardmarket_id: thirdPartyId(card, "cardmarket"),
     tcgplayer_id: thirdPartyId(card, "tcgplayer"),
     image_url: card.image ?? null,
