@@ -64,6 +64,10 @@ The catalogue is read-only for app users (row-level security); only the import s
   buttons or the arrow keys (`use-page-flip.ts`); all of a binder's filled pockets load at once so turning needs no
   request. Clicking a card opens the inspector: tilt with mouse or finger, with a foil effect chosen from the copy's
   variant and the card's rarity (`src/lib/cards/foil.ts`, styles under `.holo-card` in `globals.css`).
+- **Adding several cards:** in an empty pocket's card search, "Select several" picks cards across searches (up to
+  60), each with its version and one condition for all. `putCards` puts them in from that pocket onwards, then into
+  earlier gaps, then on new pages (10 at a time, up to 200; `placeCards` in `lib/binders/model.ts`), in one insert.
+  Master Set binders don't offer it (each pocket takes its own card).
 - **Sleeves** (`binder_slots.sleeve`): every pocket has a sleeve; clear is the default, colours are an extra picked
   per card in the pocket editor. Moving a card keeps its sleeve.
 - **Covers** (`binders.cover_design`): a laser-etched design per binder (original line drawings themed on the

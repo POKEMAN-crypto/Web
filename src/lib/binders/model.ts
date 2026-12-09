@@ -176,3 +176,44 @@ export function goalPercent(have: number, need: number): number {
   if (need <= 0) return 0;
   return have >= need ? 100 : Math.min(99, Math.floor((have / need) * 100));
 }
+
+/** The most cards that can be added to a binder in one go. */
+export const MAX_CARDS_PER_ADD = 60;
+
+/**
+ * Where `count` new cards go: the empty pockets from `start` onwards, then
+ * empty pockets before it, then new pages (PAGES_PER_ADD at a time, up to
+ * MAX_PAGE_COUNT). Returns null when even a full-size binder has no room.
+ */
+export function placeCards(
+  filled: ReadonlySet<string>,
+  layout: { pockets: number; pageCount: number },
+  start: { page: number; slot: number },
+  count: number,
+): { pockets: { page: number; slot: number }[]; pageCount: number } | null {
+  const { pockets } = layout;
+  const at = (n: number) => ({ page: Math.floor(n / pockets), slot: n % pockets });
+  const isFree = (n: number) => {
+    const p = at(n);
+    return !filled.has(`${p.page}:${p.slot}`);
+  };
+  const first = start.page * pockets + start.slot;
+  const existing = layout.pageCount * pockets;
+  const order = [
+    ...Array.from({ length: Math.max(0, existing - first) }, (_, i) => first + i),
+    ...Array.from({ length: Math.min(first, existing) }, (_, i) => i),
+    ...Array.from({ length: MAX_PAGE_COUNT * pockets - existing }, (_, i) => existing + i),
+  ];
+  const chosen: number[] = [];
+  for (const n of order) {
+    if (chosen.length === count) break;
+    if (isFree(n)) chosen.push(n);
+  }
+  if (chosen.length < count) return null;
+  const lastPage = Math.max(...chosen.map((n) => at(n).page), 0);
+  const pageCount =
+    lastPage < layout.pageCount
+      ? layout.pageCount
+      : Math.min(MAX_PAGE_COUNT, layout.pageCount + Math.ceil((lastPage + 1 - layout.pageCount) / PAGES_PER_ADD) * PAGES_PER_ADD);
+  return { pockets: chosen.map(at), pageCount };
+}

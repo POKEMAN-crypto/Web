@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { CardImage } from "@/components/cards/card-image";
 import { CardSleeve } from "@/components/cards/card-sleeve";
 import { Modal } from "@/components/ui/modal";
@@ -8,6 +8,7 @@ import {
   CONDITIONS,
   DEFAULT_CONDITION,
   DEFAULT_SLEEVE,
+  MAX_CARDS_PER_ADD,
   SLEEVES,
   availableVariants,
   parseSleeve,
@@ -18,7 +19,7 @@ import {
   type Variant,
 } from "@/lib/binders/model";
 import type { FilledSlot, SlotCard } from "@/lib/binders/queries";
-import { clearSlot, putCard } from "../actions";
+import { clearSlot, putCard, putCards } from "../actions";
 
 export interface PocketRef {
   page: number;
@@ -54,7 +55,12 @@ export function SlotEditor({ binderId, pocket, filled, target, onClose }: SlotEd
           onDone={onClose}
         />
       ) : (
-        <CardPicker onPick={setPicked} onCancel={filled ? () => setPicked(filled.card) : undefined} />
+        <CardPicker
+          onPick={setPicked}
+          onCancel={filled ? () => setPicked(filled.card) : undefined}
+          // Several at once only into an empty pocket of an ordinary binder.
+          multi={!filled && !target ? { binderId, pocket, onDone: onClose } : undefined}
+        />
       )}
     </Modal>
   );
@@ -83,8 +89,29 @@ function isAbort(err: unknown): boolean {
   return err instanceof DOMException && err.name === "AbortError";
 }
 
-function CardPicker({ onPick, onCancel }: { onPick: (card: SlotCard) => void; onCancel?: () => void }) {
+interface MultiAdd {
+  binderId: string;
+  pocket: PocketRef;
+  onDone: () => void;
+}
+
+function CardPicker({ onPick, onCancel, multi }: { onPick: (card: SlotCard) => void; onCancel?: () => void; multi?: MultiAdd }) {
   const [query, setQuery] = useState("");
+  const [selecting, setSelecting] = useState(false);
+  // Picked cards stay picked across searches, in the order they were picked.
+  const [selection, setSelection] = useState<{ card: SlotCard; variant: Variant }[]>([]);
+  const selectedIds = useMemo(() => new Set(selection.map((s) => s.card.id)), [selection]);
+  const selectionFull = selection.length >= MAX_CARDS_PER_ADD;
+
+  function toggle(card: SlotCard) {
+    setSelection((list) =>
+      list.some((s) => s.card.id === card.id)
+        ? list.filter((s) => s.card.id !== card.id)
+        : list.length >= MAX_CARDS_PER_ADD
+          ? list
+          : [...list, { card, variant: availableVariants(card)[0] }],
+    );
+  }
   const [lastSearch, setSearch] = useState<SearchState>({ status: "idle" });
   const moreRequest = useRef<AbortController | null>(null);
   const inputId = useId();
@@ -157,6 +184,20 @@ function CardPicker({ onPick, onCancel }: { onPick: (card: SlotCard) => void; on
         />
       </div>
 
+      {multi && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            aria-pressed={selecting}
+            onClick={() => setSelecting((on) => !on)}
+            className="rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-surface-2 aria-pressed:border-accent aria-pressed:bg-accent/10"
+          >
+            {selecting ? "Selecting several ✓" : "Select several"}
+          </button>
+          {selecting && <span className="text-xs text-muted">Tap cards to pick them; search again to add more.</span>}
+        </div>
+      )}
+
       <div role="status" aria-live="polite" className="text-sm text-muted">
         {search.status === "loading" && "Searching…"}
         {search.status === "error" && <span className="text-danger">Search failed. Check your connection and try again.</span>}
@@ -172,10 +213,17 @@ function CardPicker({ onPick, onCancel }: { onPick: (card: SlotCard) => void; on
             <li key={card.id}>
               <button
                 type="button"
-                onClick={() => onPick(card)}
-                className="group block w-full rounded-md text-left outline-offset-2"
+                onClick={() => (selecting ? toggle(card) : onPick(card))}
+                aria-pressed={selecting ? selectedIds.has(card.id) : undefined}
+                disabled={selecting && selectionFull && !selectedIds.has(card.id)}
+                className={`group relative block w-full rounded-md text-left outline-offset-2 disabled:opacity-50 ${selecting && selectedIds.has(card.id) ? "ring-2 ring-accent ring-offset-2 ring-offset-surface" : ""}`}
               >
                 <CardImage imageUrl={card.image_url} imageSource={card.image_source} alt="" quality="low" sizes="140px" className="transition-transform group-hover:-translate-y-0.5" />
+                {selecting && selectedIds.has(card.id) && (
+                  <span aria-hidden="true" className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-accent text-sm font-bold text-accent-contrast shadow">
+                    ✓
+                  </span>
+                )}
                 <span className="mt-1 line-clamp-2 block text-xs font-medium leading-tight">{card.display_name}</span>
                 <span className="block truncate text-[11px] text-muted">{card.set_name}</span>
               </button>
@@ -207,7 +255,127 @@ function CardPicker({ onPick, onCancel }: { onPick: (card: SlotCard) => void; on
           Keep the current card
         </button>
       )}
+
+      {multi && selection.length > 0 && (
+        <SelectionPanel
+          multi={multi}
+          selection={selection}
+          full={selectionFull}
+          onVariant={(id, variant) => setSelection((list) => list.map((s) => (s.card.id === id ? { ...s, variant } : s)))}
+          onRemove={(id) => setSelection((list) => list.filter((s) => s.card.id !== id))}
+        />
+      )}
     </div>
+  );
+}
+
+interface SelectionPanelProps {
+  multi: MultiAdd;
+  selection: { card: SlotCard; variant: Variant }[];
+  full: boolean;
+  onVariant: (cardId: string, variant: Variant) => void;
+  onRemove: (cardId: string) => void;
+}
+
+/** The picked cards, each with its version, one condition for all, and the add button. */
+function SelectionPanel({ multi, selection, full, onVariant, onRemove }: SelectionPanelProps) {
+  const [condition, setCondition] = useState<Condition>(DEFAULT_CONDITION);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const conditionId = useId();
+  const headingId = useId();
+
+  function add() {
+    setError(null);
+    startTransition(async () => {
+      const result = await putCards({
+        binderId: multi.binderId,
+        page: multi.pocket.page,
+        slot: multi.pocket.slot,
+        condition,
+        cards: selection.map((s) => ({ cardId: s.card.id, variant: s.variant })),
+      });
+      if (result.ok) multi.onDone();
+      else setError(result.error);
+    });
+  }
+
+  return (
+    <section aria-labelledby={headingId} className="sticky bottom-0 -mx-1 space-y-3 rounded-xl border border-accent/40 bg-surface p-3 shadow-lg sm:p-4">
+      <h3 id={headingId} className="text-sm font-semibold">
+        {selection.length} {selection.length === 1 ? "card" : "cards"} picked{full ? " (the most at once)" : ""}
+      </h3>
+      <ul className="max-h-48 space-y-2 overflow-y-auto pr-1">
+        {selection.map(({ card, variant }) => {
+          const variants = availableVariants(card);
+          return (
+            <li key={card.id} className="flex items-center gap-3">
+              <div className="w-9 shrink-0">
+                <CardImage imageUrl={card.image_url} imageSource={card.image_source} alt="" quality="low" sizes="36px" />
+              </div>
+              <span className="min-w-0 flex-1 truncate text-sm">{card.display_name}</span>
+              {variants.length > 1 ? (
+                <select
+                  aria-label={`Version of ${card.display_name}`}
+                  value={variant}
+                  onChange={(e) => onVariant(card.id, variants.find((v) => v === e.target.value) ?? variants[0])}
+                  className="h-8 rounded-md border border-border bg-background px-1.5 text-xs focus:border-focus focus:outline-none"
+                >
+                  {variants.map((v) => (
+                    <option key={v} value={v}>
+                      {variantLabel(v)}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="text-xs text-muted">{variantLabel(variants[0])}</span>
+              )}
+              <button
+                type="button"
+                onClick={() => onRemove(card.id)}
+                className="rounded-md px-2 py-1 text-muted hover:bg-surface-2 hover:text-foreground"
+                aria-label={`Remove ${card.display_name}`}
+              >
+                ×
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex flex-wrap items-end gap-3 border-t border-border pt-3">
+        <div className="space-y-1">
+          <label htmlFor={conditionId} className="block text-xs text-muted">
+            Condition (all)
+          </label>
+          <select
+            id={conditionId}
+            value={condition}
+            onChange={(e) => setCondition(CONDITIONS.find((c) => c.code === e.target.value)?.code ?? DEFAULT_CONDITION)}
+            className="h-10 rounded-lg border border-border bg-background px-2 text-sm focus:border-focus focus:outline-none"
+          >
+            {CONDITIONS.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.code} · {c.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button
+          type="button"
+          onClick={add}
+          disabled={pending}
+          className="rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-accent-contrast transition-opacity hover:opacity-90 disabled:opacity-60"
+        >
+          {pending ? "Adding…" : `Put ${selection.length} in binder`}
+        </button>
+      </div>
+      <p className="text-xs text-muted">They go into this pocket and the next empty ones, in clear sleeves. Pages are added if needed.</p>
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </section>
   );
 }
 

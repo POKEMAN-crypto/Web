@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/auth";
 import {
   DEFAULT_CONDITION,
   DEFAULT_PAGE_COUNT,
+  MAX_CARDS_PER_ADD,
   MAX_PAGE_COUNT,
   PAGES_PER_ADD,
   parseBinderId,
@@ -20,6 +21,7 @@ import {
   parseSetId,
   parseSleeve,
   parseVariant,
+  placeCards,
 } from "@/lib/binders/model";
 import { randomBytes } from "node:crypto";
 import { parseUsername } from "@/lib/profiles/model";
@@ -167,6 +169,72 @@ export async function putCard(input: PutCardInput): Promise<ActionResult> {
   if (error) return { ok: false, error: userMessage(error, "Couldn't save the card. Please try again.") };
   refresh();
   return { ok: true };
+}
+
+/**
+ * Puts several cards in at once: from the chosen pocket onwards into empty
+ * pockets (then earlier gaps, then new pages), all with one condition and a
+ * clear sleeve. One insert, so either all go in or none do.
+ */
+export async function putCards(input: {
+  binderId: string;
+  page: number;
+  slot: number;
+  condition: string;
+  cards: { cardId: string; variant: string }[];
+}): Promise<ActionResult & { placed?: number }> {
+  const binderId = parseBinderId(input.binderId);
+  if (!binderId) return { ok: false, error: "Binder not found." };
+  await requireUser(`/binders/${binderId}`);
+
+  const page = parseIndex(input.page, MAX_PAGE_COUNT);
+  const slot = parseIndex(input.slot, 12);
+  const condition = parseCondition(input.condition);
+  if (page === null || slot === null) return { ok: false, error: "That pocket doesn't exist." };
+  if (!condition) return { ok: false, error: "Choose a condition." };
+  if (!Array.isArray(input.cards) || input.cards.length === 0) return { ok: false, error: "Choose at least one card." };
+  if (input.cards.length > MAX_CARDS_PER_ADD) return { ok: false, error: `Add at most ${MAX_CARDS_PER_ADD} cards at a time.` };
+  const cards: { card_id: string; variant: string }[] = [];
+  for (const c of input.cards) {
+    const cardId = parseCardId(c?.cardId);
+    const variant = parseVariant(c?.variant);
+    if (!cardId || !variant) return { ok: false, error: "One of the cards isn't valid. Search again and retry." };
+    cards.push({ card_id: cardId, variant });
+  }
+
+  const db = await userDb();
+  const { data: binder, error: binderError } = await db
+    .from("binders")
+    .select("pockets, page_count, goal_set_id")
+    .eq("id", binderId)
+    .maybeSingle();
+  if (binderError) return { ok: false, error: userMessage(binderError, "Couldn't add the cards. Please try again.") };
+  if (!binder) return { ok: false, error: "Binder not found." };
+  if (binder.goal_set_id) return { ok: false, error: "In a Master Set binder each pocket takes only its own card." };
+
+  const filled = new Set<string>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from("binder_slots").select("page, slot").eq("binder_id", binderId).order("page").order("slot").range(from, from + 999);
+    if (error) return { ok: false, error: userMessage(error, "Couldn't add the cards. Please try again.") };
+    for (const s of data) filled.add(`${s.page}:${s.slot}`);
+    if (data.length < 1000) break;
+  }
+
+  const placement = placeCards(filled, { pockets: binder.pockets, pageCount: binder.page_count }, { page, slot }, cards.length);
+  if (!placement) return { ok: false, error: `There's no room for ${cards.length} more cards in this binder.` };
+  if (placement.pageCount > binder.page_count) {
+    const { error } = await db.from("binders").update({ page_count: placement.pageCount }).eq("id", binderId);
+    if (error) return { ok: false, error: userMessage(error, "Couldn't add pages for the cards.") };
+  }
+
+  const rows = cards.map((c, i) => ({ binder_id: binderId, ...placement.pockets[i], ...c, condition }));
+  const { error } = await db.from("binder_slots").insert(rows);
+  if (error) {
+    if (error.code === "23505") return { ok: false, error: "Some pockets were filled meanwhile. Please try again." };
+    return { ok: false, error: userMessage(error, "Couldn't add the cards. Please try again.") };
+  }
+  refresh();
+  return { ok: true, placed: rows.length };
 }
 
 export async function clearSlot(input: { binderId: string; page: number; slot: number }): Promise<ActionResult> {
