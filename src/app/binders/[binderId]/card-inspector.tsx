@@ -26,11 +26,13 @@ interface CardInspectorProps {
   price?: CardPrice | null;
   /** Owner controls; left out when viewing someone else's binder. */
   edit?: EditControls;
+  /** Someone else's card: a link to offer them a trade for it. */
+  tradeHref?: string;
   onClose: () => void;
 }
 
 /** A card from a pocket, large and tiltable with its foil, plus its details. */
-export function CardInspector({ filled, price = null, edit, onClose }: CardInspectorProps) {
+export function CardInspector({ filled, price = null, edit, tradeHref, onClose }: CardInspectorProps) {
   const { card } = filled;
   const foil = card.image_url ? foilFor(card, filled.variant) : "none";
   const { lang, tcgdexId } = splitId(card.id);
@@ -51,6 +53,7 @@ export function CardInspector({ filled, price = null, edit, onClose }: CardInspe
           <HoloCard
             imageUrl={card.image_url}
             imageSource={card.image_source}
+            hdUrl={card.image_hd_url}
             alt={card.display_name}
             foil={foil}
             sizes="300px"
@@ -89,6 +92,14 @@ export function CardInspector({ filled, price = null, edit, onClose }: CardInspe
               >
                 Edit pocket
               </button>
+            )}
+            {tradeHref && (
+              <Link
+                href={tradeHref}
+                className="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-accent-contrast transition-opacity hover:opacity-90"
+              >
+                Ask for this card in a trade
+              </Link>
             )}
             <Link href={`/cards/${lang}/${encodeURIComponent(tcgdexId)}`} className="rounded-lg border border-border px-4 py-2.5 text-sm hover:bg-surface-2">
               Card details

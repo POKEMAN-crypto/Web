@@ -39,6 +39,7 @@ export interface SlotCard {
   name: string;
   rarity: string | null;
   image_url: string | null;
+  image_hd_url: string | null;
   image_source: string;
   set_name: string | null;
   has_normal: boolean;
@@ -163,7 +164,7 @@ export async function isSharedWithMe(binderId: string): Promise<boolean> {
 }
 
 const SLOT_CARD_FIELDS =
-  "id, display_name, name, rarity, image_url, image_source, has_normal, has_holo, has_reverse, has_first_edition, cardmarket_id, set:card_sets(name)";
+  "id, display_name, name, rarity, image_url, image_hd_url, image_source, has_normal, has_holo, has_reverse, has_first_edition, cardmarket_id, set:card_sets(name)";
 
 // PostgREST returns at most 1000 rows per request; a full 12-pocket binder of
 // 200 pages holds 2400, so read in pages.
@@ -245,6 +246,7 @@ function parseCard(c: unknown): SlotCard | null {
     name,
     rarity: str(c.rarity),
     image_url: str(c.image_url),
+    image_hd_url: str(c.image_hd_url),
     image_source: str(c.image_source) ?? "tcgdex",
     set_name: str(c.set_name),
     has_normal: bool(c.has_normal),

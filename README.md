@@ -35,8 +35,16 @@ Database changes live in `supabase/migrations/` and are applied with
 - **Catalogue:** [TCGdex](https://tcgdex.dev), English only for now. Pokémon TCG Pocket (digital-only) is excluded.
   Japanese is supported by the schema and import (`--lang=ja`) but switched off (`ENABLED_LANGS` in
   `src/lib/catalogue/constants.ts`) because TCGdex has no image for ~70% of Japanese cards.
-- **Images:** TCGdex; for English cards TCGdex has no image of, [pokemontcg.io](https://pokemontcg.io) is used after
-  confirming the image exists. The source is stored per card (`cards.image_source`).
+- **Images** (`scripts/card-images.mjs`, run by the catalogue import):
+  - Grids use TCGdex's pictures (`cards.image_url`).
+  - For every English set [pokemontcg.io](https://pokemontcg.io) has (matched by name, id spelling, or code and
+    release day; exceptions in `data/ptcg-set-map.json`), cards are matched by number and name. Each match gets
+    `cards.image_hd_url` (733×1024), used by the card page and the binder inspector. Cards TCGdex has no picture
+    of get pokemontcg.io's (`image_source = 'url'`: a complete URL). Sets without a TCGdex logo or symbol get
+    pokemontcg.io's. Card lists are cached in `.cache/ptcg` (a day for sets under four months old, a week otherwise).
+  - Cards still without a picture (recent promos, Energy sets) are copied once from Limitless TCG's scans into
+    the public storage bucket `card-images` (WebP, 245 px and 734 px wide), so visitors never load them from
+    Limitless. Only with `--write`.
 - **Names:** `Name (SETCODE number)`, using TCGdex's official set abbreviation. Sets without one fall back to
   `Name (number)`; verified Cardmarket codes can be added in `data/set-code-overrides.json`.
 - Rarity spellings are normalized during import (see `RARITY_FIXES` in `scripts/import-catalogue.mjs`).
@@ -106,5 +114,13 @@ The catalogue is read-only for app users (row-level security); only the import s
 - **Share links** (`binder_links`): one secret link per binder, `/share/<token>` (16 random bytes). Anyone with it can
   view the binder, public or not; the owner can make a new link or turn it off, which stops the old one at once.
   Link viewers never read the tables: `get_shared_binder(token)` returns that one binder.
+- **Trades** (`trades`, `trade_items`, `/trades`): a collector offers cards from their binders for cards in another
+  collector's binders they can see (public or shared with them), up to 20 on each side; either side may be empty.
+  Start from a profile or someone's binder ("Offer a trade"), or a card in their binder ("Ask for this card in a
+  trade"). The recipient accepts (choosing the binder their new cards go into) or declines; the sender can cancel
+  until then. Accepting moves every card at once in `respond_to_trade`, keeping condition, version and sleeve,
+  into the first empty pockets (adding pages when full); if any card was moved or removed since the offer, nothing
+  moves. Users only read their own trades; every change goes through `create_trade`, `respond_to_trade` and
+  `cancel_trade`, which re-check ownership and visibility. The header shows how many offers wait for an answer.
 - Viewing someone else's binder is always read only. Policies use helper functions in the `private` schema (not
   exposed by the API). Profile, people and share pages are marked `noindex`.

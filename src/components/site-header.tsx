@@ -4,6 +4,7 @@ import { signOut } from "@/app/auth/actions";
 import { getCurrentUser } from "@/lib/auth";
 import { profileHref } from "@/lib/profiles/model";
 import { getMyProfile } from "@/lib/profiles/queries";
+import { countIncomingOffers } from "@/lib/trades/queries";
 import { SITE_NAME } from "@/lib/site";
 
 const NAV = [
@@ -54,12 +55,23 @@ async function AccountNav() {
       </li>
     );
   }
-  const profile = await getMyProfile();
+  const [profile, offers] = await Promise.all([getMyProfile(), countIncomingOffers(user.id)]);
   return (
     <>
       <li>
         <Link href="/binders" className={`${navLink} font-medium text-foreground`}>
           Binders
+        </Link>
+      </li>
+      <li>
+        <Link href="/trades" className={`${navLink} inline-flex items-center gap-1.5`}>
+          Trades
+          {offers > 0 && (
+            <span className="rounded-full bg-accent px-1.5 text-xs font-semibold leading-5 text-accent-contrast">
+              {offers}
+              <span className="sr-only"> {offers === 1 ? "offer" : "offers"} waiting</span>
+            </span>
+          )}
         </Link>
       </li>
       <li>

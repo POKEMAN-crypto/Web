@@ -60,6 +60,8 @@ interface BinderBookProps {
   prices?: CardPrice[];
   /** Where to open: -1 the front cover, a 0-based page, or pageCount for the back cover (see book-layout). */
   initialPosition: number;
+  /** Someone else's binder the visitor may trade for: its owner and id, for "Ask for this card". */
+  tradeWith?: { username: string; binderId: string };
 }
 
 interface CoverInfo {
@@ -92,6 +94,7 @@ export function BinderBook({
   badges = NO_BADGES,
   prices = NO_PRICES,
   initialPosition,
+  tradeWith,
 }: BinderBookProps) {
   const editable = binderId !== undefined;
   const locked = targets.length > 0;
@@ -309,6 +312,11 @@ export function BinderBook({
                       },
                   onEdit: () => setActive({ pocket: active.pocket, mode: "edit" }),
                 }
+              : undefined
+          }
+          tradeHref={
+            tradeWith
+              ? `/trades/new?to=${encodeURIComponent(tradeWith.username)}&want=${encodeURIComponent(`${tradeWith.binderId}:${activeFilled.page}:${activeFilled.slot}`)}`
               : undefined
           }
           onClose={close}

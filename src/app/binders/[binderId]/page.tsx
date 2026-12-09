@@ -115,7 +115,17 @@ async function BinderContent({ params, searchParams }: Props) {
         pageCount={binder.page_count}
         ownerUsername={owner?.username}
       >
-        {sharedWithMe && <LeaveButton binderId={binder.id} />}
+        <div className="flex flex-wrap items-center gap-2">
+          {owner && user && (
+            <Link
+              href={`/trades/new?to=${encodeURIComponent(owner.username)}`}
+              className="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-contrast transition-opacity hover:opacity-90"
+            >
+              Offer a trade
+            </Link>
+          )}
+          {sharedWithMe && <LeaveButton binderId={binder.id} />}
+        </div>
       </BinderHeading>
       <BinderBook
         pockets={binder.pockets}
@@ -126,8 +136,9 @@ async function BinderContent({ params, searchParams }: Props) {
         slots={slots}
         targets={targets}
         badges={binder.badges}
-          prices={prices}
+        prices={prices}
         initialPosition={position}
+        tradeWith={owner && user ? { username: owner.username, binderId: binder.id } : undefined}
       />
     </div>
   );

@@ -53,9 +53,16 @@ async function ProfileContent({ params }: Pick<Props, "params">) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <ShareButtons url={`${siteUrl()}${profileHref(profile.username)}`} title={`${name} on TCG Binder`} copyLabel="Copy profile link" />
-          {mine && (
+          {mine ? (
             <Link href="/profile" className="rounded-lg border border-border px-3 py-2 text-sm hover:bg-surface-2">
               Edit profile
+            </Link>
+          ) : (
+            <Link
+              href={`/trades/new?to=${encodeURIComponent(profile.username)}`}
+              className="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-contrast transition-opacity hover:opacity-90"
+            >
+              Offer a trade
             </Link>
           )}
         </div>

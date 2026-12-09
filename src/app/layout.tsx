@@ -40,7 +40,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {children}
         </main>
         <footer className="border-t border-border px-4 py-6 text-center text-xs text-muted sm:px-6">
-          Card data and images from TCGdex. Pokémon and all related names and images are trademarks of their
+          Card data from TCGdex; images from TCGdex, pokemontcg.io and Limitless TCG. Pokémon and all related names and images are trademarks of their
           respective owners. This is an unofficial fan project.
         </footer>
       </body>

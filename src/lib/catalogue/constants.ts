@@ -44,8 +44,15 @@ export type ImageSource = "tcgdex" | "pokemontcg";
  * Card image URL for a stored base URL. "low" (~245px wide) is for grids,
  * "high" (~600–730px) for detail views. Each source has its own file naming.
  */
-export function cardImageUrl(base: string | null, source: string, quality: "low" | "high"): string | null {
+/**
+ * A card picture's URL. image_url is a base TCGdex or pokemontcg.io add a size
+ * to, or (source "url") a complete small picture. "high" prefers the HD
+ * picture (image_hd_url) when the card has one.
+ */
+export function cardImageUrl(base: string | null, source: string, quality: "low" | "high", hdUrl?: string | null): string | null {
+  if (quality === "high" && hdUrl) return hdUrl;
   if (!base) return null;
+  if (source === "url") return base;
   if (source === "pokemontcg") return quality === "high" ? `${base}_hires.png` : `${base}.png`;
   return `${base}/${quality}.webp`;
 }
@@ -60,9 +67,10 @@ export function imageLoadingProps(loading: ImageLoading): { loading: "lazy" | "e
   return loading === "lcp" ? { loading: "eager", fetchPriority: "high" } : { loading };
 }
 
-/** Set logo or symbol from TCGdex (the stored URL has no extension). */
+/** Set logo or symbol: TCGdex's are stored without an extension, others (pokemontcg.io) as complete URLs. */
 export function setAssetUrl(base: string | null): string | null {
-  return base ? `${base}.webp` : null;
+  if (!base) return null;
+  return base.startsWith("https://assets.tcgdex.net/") ? `${base}.webp` : base;
 }
 
 /** URL path segments for a card or set id like "en:ex1-12". */

@@ -22,11 +22,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const data = await load(params);
   if (!data) return { title: "Card not found" };
   const { card, set } = data;
-  const image = cardImageUrl(card.image_url, card.image_source, "high");
+  const image = cardImageUrl(card.image_url, card.image_source, "high", card.image_hd_url);
   return {
     title: card.display_name,
     description: `${card.display_name} from ${set.name}${card.rarity ? `, ${card.rarity}` : ""}.`,
-    openGraph: image ? { images: [{ url: image, width: 600, height: 825, alt: card.display_name }] } : undefined,
+    openGraph: image ? { images: [{ url: image, alt: card.display_name }] } : undefined,
   };
 }
 
@@ -82,6 +82,7 @@ async function CardContent({ params }: Pick<Props, "params">) {
           <HoloCard
             imageUrl={card.image_url}
             imageSource={card.image_source}
+            hdUrl={card.image_hd_url}
             alt={card.display_name}
             foil={foilFor(card)}
             loading="lcp"

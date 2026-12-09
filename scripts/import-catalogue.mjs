@@ -14,6 +14,7 @@ import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { buildDisplayName, normalizeNumber, normalizeText } from "../src/lib/catalogue/normalize.mjs";
 import { printedVersions, reverseStats } from "./printed-versions.mjs";
+import { applyPtcgImages, copyFromLimitless } from "./card-images.mjs";
 
 const API = "https://api.tcgdex.net/v2";
 const LANGS = ["en", "ja"];
@@ -21,8 +22,6 @@ const DEFAULT_LANGS = ["en"];
 const EXCLUDED_SERIES = new Set(["tcgp"]); // Pokémon TCG Pocket: digital-only cards
 const CONCURRENCY = 8;
 const CACHE_DIR = path.resolve(".cache/tcgdex");
-const PTCG_API = "https://api.pokemontcg.io/v2";
-const PTCG_IMAGES = "https://images.pokemontcg.io";
 const URL_CHECK_CACHE = path.resolve(".cache/url-checks.json");
 const OVERRIDES_FILE = path.resolve("data/set-code-overrides.json");
 const UPSERT_BATCH = 500;
@@ -206,6 +205,7 @@ function buildCardRow(lang, setRow, card, stats) {
     cardmarket_id: thirdPartyId(card, "cardmarket"),
     tcgplayer_id: thirdPartyId(card, "tcgplayer"),
     image_url: card.image ?? null,
+    image_hd_url: null,
     image_source: "tcgdex",
     search_text: normalizeText([card.name, setRow.code, localId, setRow.name].filter(Boolean).join(" ")),
     updated_at: new Date().toISOString(),
@@ -274,64 +274,6 @@ async function verifySetAssets(setRows) {
 }
 
 // ---------------------------------------------------------------------------
-// English image fallback: pokemontcg.io, for cards TCGdex has no picture of
-// ---------------------------------------------------------------------------
-
-/** Maps TCGdex sets to pokemontcg.io set ids by name, then by id spelling. */
-async function loadPtcgSetIndex() {
-  const res = await getJson(`${PTCG_API}/sets?pageSize=250&select=id,name`);
-  /** @type {{id: string, name: string}[]} */
-  const sets = res?.data ?? [];
-  return {
-    byName: new Map(sets.map((s) => [normalizeText(s.name), s.id])),
-    ids: new Set(sets.map((s) => s.id)),
-  };
-}
-
-/**
- * @param {{ name: string, tcgdex_id: string }} setRow
- * @param {Awaited<ReturnType<typeof loadPtcgSetIndex>>} index
- */
-function ptcgSetFor(setRow, index) {
-  const byName = index.byName.get(normalizeText(setRow.name));
-  if (byName) return byName;
-  const candidates = [setRow.tcgdex_id.replace(/\./g, ""), setRow.tcgdex_id.replace(/\.5/g, "pt5")];
-  return candidates.find((c) => index.ids.has(c)) ?? null;
-}
-
-/**
- * Fills image_url from pokemontcg.io for English cards without a TCGdex image,
- * only after confirming the image exists. Checks are cached between runs.
- * @param {ReturnType<typeof buildSetRow>[]} setRows
- * @param {ReturnType<typeof buildCardRow>[]} cardRows
- */
-async function applyImageFallback(setRows, cardRows) {
-  const missing = cardRows.filter((c) => c.lang === "en" && !c.image_url);
-  if (missing.length === 0) return 0;
-
-  const index = await loadPtcgSetIndex();
-  const setsById = new Map(setRows.map((s) => [s.id, s]));
-
-  let filled = 0;
-  await mapLimit(missing, async (card) => {
-    const setRow = setsById.get(card.set_id);
-    const ptcgSet = setRow ? ptcgSetFor(setRow, index) : null;
-    if (!ptcgSet) return;
-    const numbers = [...new Set([card.local_id, card.number_norm.toUpperCase(), card.number_norm])];
-    for (const num of numbers) {
-      const base = `${PTCG_IMAGES}/${ptcgSet}/${encodeURIComponent(num)}`;
-      if (await urlExists(`${base}.png`)) {
-        card.image_url = base;
-        card.image_source = "pokemontcg";
-        filled++;
-        return;
-      }
-    }
-  });
-  return filled;
-}
-
-// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
@@ -382,8 +324,22 @@ async function main() {
   const clearedAssets = await verifySetAssets(setRows);
   console.log(`Missing set logos/symbols cleared: ${clearedAssets}`);
   if (langs.includes("en")) {
-    const filled = await applyImageFallback(setRows, cardRows);
-    console.log(`Images filled from pokemontcg.io: ${filled}`);
+    const ptcg = await applyPtcgImages(setRows, cardRows, { getJson, urlExists });
+    console.log(
+      `pokemontcg.io: ${ptcg.sets} sets matched, ${ptcg.hd} HD pictures, ${ptcg.filled} missing pictures filled, ` +
+        `${ptcg.logos} logos and ${ptcg.symbols} symbols added`,
+    );
+    if (ptcg.failed.length) {
+      console.warn(`pokemontcg.io failed for ${ptcg.failed.length} sets (kept as they were):`);
+      for (const f of ptcg.failed) console.warn(`  ${f}`);
+    }
+    const db = WRITE ? serviceClient() : null;
+    const limitless = await copyFromLimitless(cardRows, { db, supabaseUrl: supabaseUrlOrNull(), urlExists });
+    console.log(
+      `Limitless: ${limitless.copied} copied, ${limitless.alreadyCopied} already in storage` +
+        (WRITE ? "" : `, ${limitless.wouldCopy} would be copied with --write`) +
+        `, ${limitless.notFound} not available`,
+    );
   }
   await saveUrlChecks();
 
@@ -438,13 +394,29 @@ function report(setRows, cardRows, failures) {
  * @param {ReturnType<typeof buildSetRow>[]} setRows
  * @param {ReturnType<typeof buildCardRow>[]} cardRows
  */
-async function upsertAll(setRows, cardRows) {
-  process.loadEnvFile(".env.local");
+function loadEnv() {
+  try {
+    process.loadEnvFile(".env.local");
+  } catch {
+    // variables may come from the environment instead
+  }
+}
+
+function supabaseUrlOrNull() {
+  loadEnv();
+  return process.env.NEXT_PUBLIC_SUPABASE_URL ?? null;
+}
+
+function serviceClient() {
+  loadEnv();
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!url || !key) throw new Error("NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY must be set in .env.local");
+  return createClient(url, key, { auth: { persistSession: false } });
+}
 
-  const db = createClient(url, key, { auth: { persistSession: false } });
+async function upsertAll(setRows, cardRows) {
+  const db = serviceClient();
 
   /**
    * @param {"card_sets" | "cards"} table

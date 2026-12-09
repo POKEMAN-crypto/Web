@@ -9,6 +9,7 @@ import { CardSleeve } from "./card-sleeve";
 interface HoloCardProps {
   imageUrl: string | null;
   imageSource: string;
+  hdUrl?: string | null;
   alt: string;
   foil: Foil;
   sizes?: string;
@@ -27,7 +28,7 @@ const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
  * cards, a holographic layer (styles: .holo-card in globals.css). Pointer
  * updates write CSS variables directly, so moving doesn't re-render React.
  */
-export function HoloCard({ imageUrl, imageSource, alt, foil, sizes, loading, lockTouch = false, className = "", sleeve = "clear" }: HoloCardProps) {
+export function HoloCard({ imageUrl, imageSource, hdUrl, alt, foil, sizes, loading, lockTouch = false, className = "", sleeve = "clear" }: HoloCardProps) {
   const ref = useRef<HTMLDivElement>(null);
   const reducedMotion = useRef<boolean | null>(null);
 
@@ -59,7 +60,7 @@ export function HoloCard({ imageUrl, imageSource, alt, foil, sizes, loading, loc
 
   const inner = (
     <div className="holo-card__inner">
-      <CardImage imageUrl={imageUrl} imageSource={imageSource} alt={alt} quality="high" sizes={sizes} loading={loading} />
+      <CardImage imageUrl={imageUrl} imageSource={imageSource} hdUrl={hdUrl} alt={alt} quality="high" sizes={sizes} loading={loading} />
       {foil !== "none" && imageUrl && <div aria-hidden="true" className="holo-card__foil" />}
       <div aria-hidden="true" className="holo-card__glare" />
     </div>

@@ -4,6 +4,8 @@ import { cardImageUrl, imageLoadingProps, type ImageLoading } from "@/lib/catalo
 interface CardImageProps {
   imageUrl: string | null;
   imageSource: string;
+  /** HD picture, used for quality "high" when there is one. */
+  hdUrl?: string | null;
   alt: string;
   quality: "low" | "high";
   loading?: ImageLoading;
@@ -16,11 +18,11 @@ const WIDTH = 630;
 const HEIGHT = 880;
 
 /**
- * A card picture served straight from the source CDN (TCGdex or pokemontcg.io),
+ * A card picture served straight from where it is stored (TCGdex, pokemontcg.io or our own storage),
  * which already provide sized files, so Next's image optimizer is bypassed.
  */
-export function CardImage({ imageUrl, imageSource, alt, quality, loading = "lazy", sizes, className = "" }: CardImageProps) {
-  const src = cardImageUrl(imageUrl, imageSource, quality);
+export function CardImage({ imageUrl, imageSource, hdUrl, alt, quality, loading = "lazy", sizes, className = "" }: CardImageProps) {
+  const src = cardImageUrl(imageUrl, imageSource, quality, hdUrl);
   const frame = `aspect-[63/88] w-full rounded-[4.5%/3.2%] ${className}`;
 
   if (!src) {

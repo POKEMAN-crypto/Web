@@ -215,14 +215,14 @@ isOneToOne: false
                   ]
                 },"cards": {
                   Row: {
-                    "cardmarket_id": number | null,"category": string | null,"dex_ids": (number)[] | null,"display_name": string,"has_first_edition": boolean,"has_holo": boolean,"has_normal": boolean,"has_reverse": boolean,"hp": number | null,"id": string,"illustrator": string | null,"image_source": string,"image_url": string | null,"lang": string,"local_id": string,"name": string,"name_norm": string,"number_norm": string,"rarity": string | null,"search_text": string,"set_code": string | null,"set_id": string,"sort_number": number | null,"tcgdex_id": string,"tcgplayer_id": number | null,"types": (string)[] | null,"updated_at": string
+                    "cardmarket_id": number | null,"category": string | null,"dex_ids": (number)[] | null,"display_name": string,"has_first_edition": boolean,"has_holo": boolean,"has_normal": boolean,"has_reverse": boolean,"hp": number | null,"id": string,"illustrator": string | null,"image_hd_url": string | null,"image_source": string,"image_url": string | null,"lang": string,"local_id": string,"name": string,"name_norm": string,"number_norm": string,"rarity": string | null,"search_text": string,"set_code": string | null,"set_id": string,"sort_number": number | null,"tcgdex_id": string,"tcgplayer_id": number | null,"types": (string)[] | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "cardmarket_id"?: number | null,"category"?: string | null,"dex_ids"?: (number)[] | null,"display_name": string,"has_first_edition"?: boolean,"has_holo"?: boolean,"has_normal"?: boolean,"has_reverse"?: boolean,"hp"?: number | null,"id": string,"illustrator"?: string | null,"image_source"?: string,"image_url"?: string | null,"lang": string,"local_id": string,"name": string,"name_norm": string,"number_norm": string,"rarity"?: string | null,"search_text": string,"set_code"?: string | null,"set_id": string,"sort_number"?: number | null,"tcgdex_id": string,"tcgplayer_id"?: number | null,"types"?: (string)[] | null,"updated_at"?: string
+                    "cardmarket_id"?: number | null,"category"?: string | null,"dex_ids"?: (number)[] | null,"display_name": string,"has_first_edition"?: boolean,"has_holo"?: boolean,"has_normal"?: boolean,"has_reverse"?: boolean,"hp"?: number | null,"id": string,"illustrator"?: string | null,"image_hd_url"?: string | null,"image_source"?: string,"image_url"?: string | null,"lang": string,"local_id": string,"name": string,"name_norm": string,"number_norm": string,"rarity"?: string | null,"search_text": string,"set_code"?: string | null,"set_id": string,"sort_number"?: number | null,"tcgdex_id": string,"tcgplayer_id"?: number | null,"types"?: (string)[] | null,"updated_at"?: string
                   }
                   Update: {
-                    "cardmarket_id"?: number | null,"category"?: string | null,"dex_ids"?: (number)[] | null,"display_name"?: string,"has_first_edition"?: boolean,"has_holo"?: boolean,"has_normal"?: boolean,"has_reverse"?: boolean,"hp"?: number | null,"id"?: string,"illustrator"?: string | null,"image_source"?: string,"image_url"?: string | null,"lang"?: string,"local_id"?: string,"name"?: string,"name_norm"?: string,"number_norm"?: string,"rarity"?: string | null,"search_text"?: string,"set_code"?: string | null,"set_id"?: string,"sort_number"?: number | null,"tcgdex_id"?: string,"tcgplayer_id"?: number | null,"types"?: (string)[] | null,"updated_at"?: string
+                    "cardmarket_id"?: number | null,"category"?: string | null,"dex_ids"?: (number)[] | null,"display_name"?: string,"has_first_edition"?: boolean,"has_holo"?: boolean,"has_normal"?: boolean,"has_reverse"?: boolean,"hp"?: number | null,"id"?: string,"illustrator"?: string | null,"image_hd_url"?: string | null,"image_source"?: string,"image_url"?: string | null,"lang"?: string,"local_id"?: string,"name"?: string,"name_norm"?: string,"number_norm"?: string,"rarity"?: string | null,"search_text"?: string,"set_code"?: string | null,"set_id"?: string,"sort_number"?: number | null,"tcgdex_id"?: string,"tcgplayer_id"?: number | null,"types"?: (string)[] | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -246,6 +246,70 @@ isOneToOne: false
                   }
                   Relationships: [
                     
+                  ]
+                },"trade_items": {
+                  Row: {
+                    "binder_id": string | null,"card_id": string,"condition": string,"from_sender": boolean,"page": number,"position": number,"sleeve": string,"slot": number,"trade_id": string,"variant": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "binder_id"?: string | null,"card_id": string,"condition": string,"from_sender": boolean,"page": number,"position": number,"sleeve": string,"slot": number,"trade_id": string,"variant": string
+                  }
+                  Update: {
+                    "binder_id"?: string | null,"card_id"?: string,"condition"?: string,"from_sender"?: boolean,"page"?: number,"position"?: number,"sleeve"?: string,"slot"?: number,"trade_id"?: string,"variant"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "trade_items_binder_id_fkey"
+      columns: ["binder_id"]
+isOneToOne: false
+      referencedRelation: "binders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "trade_items_card_id_fkey"
+      columns: ["card_id"]
+isOneToOne: false
+      referencedRelation: "cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "trade_items_trade_id_fkey"
+      columns: ["trade_id"]
+isOneToOne: false
+      referencedRelation: "trades"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"trades": {
+                  Row: {
+                    "created_at": string,"id": string,"recipient_id": string,"responded_at": string | null,"sender_binder_id": string | null,"sender_id": string,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"recipient_id": string,"responded_at"?: string | null,"sender_binder_id"?: string | null,"sender_id": string,"status"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"recipient_id"?: string,"responded_at"?: string | null,"sender_binder_id"?: string | null,"sender_id"?: string,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "trades_recipient_id_fkey"
+      columns: ["recipient_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "trades_sender_binder_id_fkey"
+      columns: ["sender_binder_id"]
+isOneToOne: false
+      referencedRelation: "binders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "trades_sender_id_fkey"
+      columns: ["sender_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"user_badges": {
                   Row: {
@@ -279,11 +343,20 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "get_shared_binder":
+            "cancel_trade":
+{ Args: { "p_trade": string }; Returns: undefined
+                           },
+"create_trade":
+{ Args: { "p_offer": Json,"p_receive_binder": string,"p_recipient": string,"p_request": Json }; Returns: string
+                           },
+"get_shared_binder":
 { Args: { "p_token": string }; Returns: Json
                            },
 "move_binder_card":
 { Args: { "p_binder": string,"p_from_page": number,"p_from_slot": number,"p_to_page": number,"p_to_slot": number }; Returns: undefined
+                           },
+"respond_to_trade":
+{ Args: { "p_accept": boolean,"p_binder": string,"p_trade": string }; Returns: undefined
                            },
 "search_cards":
 { Args: { "p_lang"?: string,"p_limit"?: number,"p_offset"?: number,"p_tokens": (string)[] }; Returns: {

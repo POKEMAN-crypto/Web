@@ -1,0 +1,6 @@
+{
+  "_comment": "Sets the image import can't match to pokemontcg.io by name, id spelling, or code and release day, keyed '<lang>:<tcgdex set id>' with the pokemontcg.io set id as value. Add an entry only after checking both card lists line up.",
+  "sets": {
+    "en:30th-c": "me55c"
+  }
+}
