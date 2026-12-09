@@ -1,21 +1,27 @@
 "use client";
 
 import Link from "next/link";
+import { useId, useState } from "react";
 import { HoloCard } from "@/components/cards/holo-card";
 import { Modal } from "@/components/ui/modal";
 import { conditionLabel, variantLabel } from "@/lib/binders/model";
 import type { FilledSlot } from "@/lib/binders/queries";
 import { foilFor } from "@/lib/cards/foil";
 import { splitId } from "@/lib/catalogue/constants";
+import type { PocketRef } from "./slot-editor";
 
 interface CardInspectorProps {
   filled: FilledSlot;
+  pageCount: number;
+  pockets: number;
+  /** Moves the card (swapping with any card already there). The no-drag way to move. */
+  onMove: (to: PocketRef) => void;
   onEdit: () => void;
   onClose: () => void;
 }
 
 /** A card from a pocket, large and tiltable with its foil, plus its details. */
-export function CardInspector({ filled, onEdit, onClose }: CardInspectorProps) {
+export function CardInspector({ filled, pageCount, pockets, onMove, onEdit, onClose }: CardInspectorProps) {
   const { card } = filled;
   const foil = card.image_url ? foilFor(card, filled.variant) : "none";
   const { lang, tcgdexId } = splitId(card.id);
@@ -56,6 +62,7 @@ export function CardInspector({ filled, onEdit, onClose }: CardInspectorProps) {
           <p className="text-xs text-muted">
             {foil === "none" ? "Move your mouse or finger over the card to tilt it." : "Move your mouse or finger over the card to tilt it and catch the foil."}
           </p>
+          <MoveForm filled={filled} pageCount={pageCount} pockets={pockets} onMove={onMove} />
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
@@ -71,5 +78,53 @@ export function CardInspector({ filled, onEdit, onClose }: CardInspectorProps) {
         </div>
       </div>
     </Modal>
+  );
+}
+
+function MoveForm({ filled, pageCount, pockets, onMove }: Pick<CardInspectorProps, "filled" | "pageCount" | "pockets" | "onMove">) {
+  const [page, setPage] = useState(filled.page);
+  const [slot, setSlot] = useState(filled.slot);
+  const pageId = useId();
+  const slotId = useId();
+  const unchanged = page === filled.page && slot === filled.slot;
+  const select = "h-10 rounded-lg border border-border bg-background px-2 text-sm focus:border-focus focus:outline-none";
+
+  return (
+    <form
+      className="flex flex-wrap items-end gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!unchanged) onMove({ page, slot });
+      }}
+    >
+      <div className="space-y-1">
+        <label htmlFor={pageId} className="block text-xs text-muted">
+          Move to page
+        </label>
+        <select id={pageId} value={page} onChange={(e) => setPage(Number(e.target.value))} className={select}>
+          {Array.from({ length: pageCount }, (_, i) => (
+            <option key={i} value={i}>
+              {i + 1}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="space-y-1">
+        <label htmlFor={slotId} className="block text-xs text-muted">
+          Pocket
+        </label>
+        <select id={slotId} value={slot} onChange={(e) => setSlot(Number(e.target.value))} className={select}>
+          {Array.from({ length: pockets }, (_, i) => (
+            <option key={i} value={i}>
+              {i + 1}
+            </option>
+          ))}
+        </select>
+      </div>
+      <button type="submit" disabled={unchanged} className="h-10 rounded-lg border border-border px-3 text-sm hover:bg-surface-2 disabled:opacity-40">
+        Move
+      </button>
+      <p className="w-full text-xs text-muted">If that pocket has a card, the two swap places. You can also hold a card in the binder and drag it.</p>
+    </form>
   );
 }

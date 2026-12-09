@@ -107,7 +107,10 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "search_cards":
+            "move_binder_card":
+{ Args: { "p_binder": string,"p_from_page": number,"p_from_slot": number,"p_to_page": number,"p_to_slot": number }; Returns: undefined
+                           },
+"search_cards":
 { Args: { "p_lang"?: string,"p_limit"?: number,"p_offset"?: number,"p_tokens": (string)[] }; Returns: {
               "display_name": string,"has_first_edition": boolean,"has_holo": boolean,"has_normal": boolean,"has_reverse": boolean,"id": string,"image_source": string,"image_url": string,"lang": string,"local_id": string,"name": string,"rarity": string,"score": number,"set_code": string,"set_id": string,"set_name": string
             }[]

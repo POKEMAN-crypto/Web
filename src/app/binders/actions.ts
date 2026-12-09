@@ -169,3 +169,36 @@ export async function clearSlot(input: { binderId: string; page: number; slot: n
   refresh();
   return { ok: true };
 }
+
+export interface MoveCardInput {
+  binderId: string;
+  from: { page: number; slot: number };
+  to: { page: number; slot: number };
+}
+
+/** Moves a card to another pocket; if that pocket holds a card, the two swap places. */
+export async function moveCard(input: MoveCardInput): Promise<ActionResult> {
+  const binderId = parseBinderId(input.binderId);
+  if (!binderId) return { ok: false, error: "Binder not found." };
+  await requireUser(`/binders/${binderId}`);
+
+  const fromPage = parseIndex(input.from?.page, MAX_PAGE_COUNT);
+  const fromSlot = parseIndex(input.from?.slot, 12);
+  const toPage = parseIndex(input.to?.page, MAX_PAGE_COUNT);
+  const toSlot = parseIndex(input.to?.slot, 12);
+  if (fromPage === null || fromSlot === null || toPage === null || toSlot === null) {
+    return { ok: false, error: "That pocket doesn't exist." };
+  }
+
+  const db = await userDb();
+  const { error } = await db.rpc("move_binder_card", {
+    p_binder: binderId,
+    p_from_page: fromPage,
+    p_from_slot: fromSlot,
+    p_to_page: toPage,
+    p_to_slot: toSlot,
+  });
+  if (error) return { ok: false, error: userMessage(error, "Couldn't move the card. Please try again.") };
+  refresh();
+  return { ok: true };
+}

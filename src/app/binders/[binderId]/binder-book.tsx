@@ -1,12 +1,26 @@
 "use client";
 
-import { memo, useCallback, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useOptimistic,
+  useRef,
+  useState,
+  useTransition,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
 import { CardImage } from "@/components/cards/card-image";
 import { foilFor } from "@/lib/cards/foil";
 import { conditionLabel, coverSwatch, variantLabel } from "@/lib/binders/model";
 import type { FilledSlot } from "@/lib/binders/queries";
+import { clearSlot, moveCard, putCard } from "../actions";
 import { CardInspector } from "./card-inspector";
 import { SlotEditor, type PocketRef } from "./slot-editor";
+import { CardDragContext, samePocket, useCardDrag, useCardDragContext, type CardDragState } from "./use-card-drag";
 import { usePageFlip, type Flip } from "./use-page-flip";
 
 type SlotMap = ReadonlyMap<string, FilledSlot>;
@@ -30,9 +44,14 @@ interface BinderBookProps {
 export function BinderBook({ binderId, pockets, pageCount, coverColor, slots, initialPage }: BinderBookProps) {
   const [page, setPage] = useState(() => Math.min(Math.max(initialPage, 0), pageCount - 1));
   const [active, setActive] = useState<{ pocket: PocketRef; mode: "inspect" | "edit" } | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [, startTransition] = useTransition();
 
-  const bySlot = useMemo<SlotMap>(() => new Map(slots.map((s) => [`${s.page}:${s.slot}`, s])), [slots]);
-  const activeFilled = active ? (bySlot.get(`${active.pocket.page}:${active.pocket.slot}`) ?? null) : null;
+  // Moves and removals show at once; the server's answer (via refresh) replaces
+  // them, and a failed save falls back to the server's slots automatically.
+  const [shownSlots, applyChange] = useOptimistic(slots, applySlotChange);
+  const bySlot = useMemo<SlotMap>(() => new Map(shownSlots.map((s) => [key(s), s])), [shownSlots]);
+  const activeFilled = active ? (bySlot.get(key(active.pocket)) ?? null) : null;
 
   const goToPage = useCallback((p: number) => {
     setPage(p);
@@ -41,38 +60,196 @@ export function BinderBook({ binderId, pockets, pageCount, coverColor, slots, in
   }, []);
 
   const openPocket = useCallback<OpenPocket>(
-    (pocket) => setActive({ pocket, mode: bySlot.has(`${pocket.page}:${pocket.slot}`) ? "inspect" : "edit" }),
+    (pocket) => setActive({ pocket, mode: bySlot.has(key(pocket)) ? "inspect" : "edit" }),
     [bySlot],
   );
   const close = useCallback(() => setActive(null), []);
+  const dismissNotice = useCallback(() => setNotice(null), []);
 
-  const shared = { pockets, pageCount, coverColor, slots: bySlot, onOpen: openPocket };
+  const move = useCallback(
+    (from: PocketRef, to: PocketRef) => {
+      startTransition(async () => {
+        applyChange({ type: "move", from, to });
+        const result = await moveCard({ binderId, from, to });
+        if (!result.ok) setNotice({ kind: "error", text: result.error });
+      });
+    },
+    [applyChange, binderId],
+  );
+
+  const remove = useCallback(
+    (from: PocketRef, filled: FilledSlot) => {
+      startTransition(async () => {
+        applyChange({ type: "remove", at: from });
+        const result = await clearSlot({ binderId, page: from.page, slot: from.slot });
+        setNotice(result.ok ? { kind: "removed", filled } : { kind: "error", text: result.error });
+      });
+    },
+    [applyChange, binderId],
+  );
+
+  const undoRemove = useCallback(
+    (filled: FilledSlot) => {
+      setNotice(null);
+      if (bySlot.has(key(filled))) {
+        setNotice({ kind: "error", text: "That pocket has a card in it now, so the removed card can’t go back there." });
+        return;
+      }
+      startTransition(async () => {
+        applyChange({ type: "put", slot: filled });
+        const result = await putCard({
+          binderId,
+          page: filled.page,
+          slot: filled.slot,
+          cardId: filled.card.id,
+          condition: filled.condition,
+          variant: filled.variant,
+        });
+        if (!result.ok) setNotice({ kind: "error", text: result.error });
+      });
+    },
+    [applyChange, binderId, bySlot],
+  );
+
+  // Holding a lifted card at the binder's edge turns the page of whichever book is showing.
+  const flipControls = useRef<Partial<Record<BookMode, FlipControls>>>({});
+  const registerControls = useCallback((mode: BookMode, controls: FlipControls) => {
+    flipControls.current[mode] = controls;
+  }, []);
+  const turnFromEdge = useCallback((direction: "next" | "prev") => {
+    const mode: BookMode = window.matchMedia("(min-width: 1024px)").matches ? "spread" : "single";
+    flipControls.current[mode]?.[direction]();
+  }, []);
+
+  const { api: dragApi, floatRef, isDragging } = useCardDrag({ onDrop: move, onRemove: remove, onEdge: turnFromEdge });
+
+  const shared = { pockets, pageCount, coverColor, slots: bySlot, onOpen: openPocket, isDragging, registerControls };
 
   return (
-    <>
+    <CardDragContext.Provider value={dragApi}>
       <div className="hidden lg:block">
         <SpreadBook {...shared} page={page} onPage={goToPage} />
       </div>
       <div className="lg:hidden">
         <SingleBook {...shared} page={page} onPage={goToPage} />
       </div>
+      <p className="mt-3 text-center text-xs text-muted">
+        Hold a card to pick it up: drop it on another pocket to move it, or outside the binder to remove it.
+      </p>
+
+      {dragApi.state && <FloatingCard state={dragApi.state} floatRef={floatRef} />}
+      <NoticeBar notice={notice} onUndo={undoRemove} onDismiss={dismissNotice} />
 
       {active?.mode === "inspect" && activeFilled ? (
         <CardInspector
           filled={activeFilled}
+          pageCount={pageCount}
+          pockets={pockets}
+          onMove={(to) => {
+            setActive(null);
+            move(active.pocket, to);
+          }}
           onEdit={() => setActive({ pocket: active.pocket, mode: "edit" })}
           onClose={close}
         />
       ) : active ? (
         <SlotEditor
-          key={`${active.pocket.page}:${active.pocket.slot}`}
+          key={key(active.pocket)}
           binderId={binderId}
           pocket={active.pocket}
           filled={activeFilled}
           onClose={close}
         />
       ) : null}
-    </>
+    </CardDragContext.Provider>
+  );
+}
+
+const key = (p: PocketRef) => `${p.page}:${p.slot}`;
+
+type SlotChange =
+  | { type: "move"; from: PocketRef; to: PocketRef }
+  | { type: "remove"; at: PocketRef }
+  | { type: "put"; slot: FilledSlot };
+
+function applySlotChange(current: FilledSlot[], change: SlotChange): FilledSlot[] {
+  switch (change.type) {
+    case "move":
+      return current.map((s) =>
+        samePocket(s, change.from) ? { ...s, ...change.to } : samePocket(s, change.to) ? { ...s, ...change.from } : s,
+      );
+    case "remove":
+      return current.filter((s) => !samePocket(s, change.at));
+    case "put":
+      return [...current.filter((s) => !samePocket(s, change.slot)), change.slot];
+  }
+}
+
+type BookMode = "spread" | "single";
+interface FlipControls {
+  next: () => void;
+  prev: () => void;
+}
+
+type Notice = { kind: "removed"; filled: FilledSlot } | { kind: "error"; text: string };
+
+const NOTICE_MS = 7000;
+
+/** Bottom message after removing a card (with Undo) or when saving failed. */
+function NoticeBar({ notice, onUndo, onDismiss }: { notice: Notice | null; onUndo: (filled: FilledSlot) => void; onDismiss: () => void }) {
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(onDismiss, NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice, onDismiss]);
+
+  return (
+    <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
+      {notice && (
+        <div className="pointer-events-auto flex max-w-md items-center gap-3 rounded-xl border border-border bg-surface-2 px-4 py-3 text-sm shadow-2xl">
+          {notice.kind === "removed" ? (
+            <>
+              <span className="min-w-0 truncate">Removed {notice.filled.card.display_name}</span>
+              <button type="button" onClick={() => onUndo(notice.filled)} className="shrink-0 font-semibold text-accent hover:underline">
+                Undo
+              </button>
+            </>
+          ) : (
+            <span className="text-danger">{notice.text}</span>
+          )}
+          <button type="button" onClick={onDismiss} aria-label="Dismiss" className="shrink-0 text-muted hover:text-foreground">
+            ✕
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The lifted card, following the pointer above everything else. */
+function FloatingCard({ state, floatRef }: { state: CardDragState; floatRef: (el: HTMLDivElement | null) => void }) {
+  const removing = state.over === "remove";
+  return createPortal(
+    <div
+      ref={floatRef}
+      aria-hidden="true"
+      className="pointer-events-none fixed left-0 top-0 z-[70] will-change-transform"
+      style={{ width: state.width }}
+    >
+      <div
+        className={`relative rounded-[4.5%/3.2%] shadow-[0_28px_40px_-8px_rgba(0,0,0,0.75)] transition-[filter,opacity] duration-150 ${
+          removing ? "opacity-75 [filter:grayscale(0.7)_brightness(0.65)]" : ""
+        }`}
+      >
+        <CardImage imageUrl={state.filled.card.image_url} imageSource={state.filled.card.image_source} alt="" quality="low" />
+        {removing && (
+          <span className="absolute inset-x-0 bottom-[8%] mx-auto w-fit rounded-md bg-danger px-2 py-1 text-[11px] font-semibold text-black">
+            Release to remove
+          </span>
+        )}
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -84,17 +261,20 @@ interface BookProps {
   onOpen: OpenPocket;
   page: number;
   onPage: (page: number) => void;
+  isDragging: () => boolean;
+  registerControls: (mode: BookMode, controls: FlipControls) => void;
 }
 
 // ---------------------------------------------------------------------------
 // Wide screens: two-page spreads. Spread s shows pages 2s (left) and 2s + 1 (right).
 // ---------------------------------------------------------------------------
 
-function SpreadBook({ pockets, pageCount, coverColor, slots, onOpen, page, onPage }: BookProps) {
+function SpreadBook({ pockets, pageCount, coverColor, slots, onOpen, page, onPage, isDragging, registerControls }: BookProps) {
   const spreads = Math.ceil(pageCount / 2);
   const current = Math.floor(page / 2);
   const commit = useCallback((spread: number) => onPage(spread * 2), [onPage]);
-  const { flip, next, prev, canNext, canPrev, handlers } = usePageFlip(spreads, current, commit);
+  const { flip, next, prev, canNext, canPrev, handlers } = usePageFlip(spreads, current, commit, isDragging);
+  useEffect(() => registerControls("spread", { next, prev }), [registerControls, next, prev]);
 
   const pageProps = { pockets, pageCount, slots, onOpen };
   // While turning between spreads a and a+1, the left of a and the right of a+1
@@ -113,7 +293,7 @@ function SpreadBook({ pockets, pageCount, coverColor, slots, onOpen, page, onPag
             role="group"
             aria-roledescription="binder"
             aria-label={`${label}. Use the arrow keys or drag a page to turn it.`}
-            className="relative grid touch-pan-y select-none grid-cols-2 gap-x-7 [perspective:2600px]"
+            className="relative grid touch-pan-y select-none grid-cols-2 gap-x-7 [-webkit-touch-callout:none] [perspective:2600px]"
           >
             <PageStack side="left" pagesHidden={underLeft} />
             <PageStack side="right" pagesHidden={pageCount - underRight - 1} />
@@ -166,8 +346,9 @@ function TurnShadow({ flip }: { flip: Flip }) {
 // Narrow screens: one page at a time, turning from its left edge.
 // ---------------------------------------------------------------------------
 
-function SingleBook({ pockets, pageCount, coverColor, slots, onOpen, page, onPage }: BookProps) {
-  const { flip, next, prev, canNext, canPrev, handlers } = usePageFlip(pageCount, page, onPage);
+function SingleBook({ pockets, pageCount, coverColor, slots, onOpen, page, onPage, isDragging, registerControls }: BookProps) {
+  const { flip, next, prev, canNext, canPrev, handlers } = usePageFlip(pageCount, page, onPage, isDragging);
+  useEffect(() => registerControls("single", { next, prev }), [registerControls, next, prev]);
   const pageProps = { pockets, pageCount, slots, onOpen };
   const under = flip ? flip.a + 1 : page;
   const label = `Page ${page + 1} of ${pageCount}`;
@@ -181,7 +362,7 @@ function SingleBook({ pockets, pageCount, coverColor, slots, onOpen, page, onPag
             role="group"
             aria-roledescription="binder"
             aria-label={`${label}. Swipe or use the arrow keys to turn the page.`}
-            className="relative touch-pan-y select-none overflow-hidden rounded-lg [perspective:1800px]"
+            className="relative touch-pan-y select-none overflow-hidden rounded-lg [-webkit-touch-callout:none] [perspective:1800px]"
           >
             <BinderPage {...pageProps} index={under} side="single" interactive={!flip} />
             {flip && (
@@ -277,22 +458,38 @@ const SLEEVE_SHINE = (
 );
 
 function Pocket({ page, slot, filled, interactive, onOpen }: PocketProps) {
+  const drag = useCardDragContext();
   const where = `Page ${page + 1}, pocket ${slot + 1}`;
   const open = () => onOpen({ page, slot });
+  const here = { page, slot };
+  const lifted = drag.state;
+  const isSource = interactive && lifted !== null && samePocket(lifted.from, here);
+  const isTarget = interactive && lifted !== null && !isSource && samePocket(lifted.over, here);
+  // Only pockets you can drop into carry their position for the drag engine.
+  const dropProps = interactive ? { "data-pocket": "", "data-page": page, "data-slot": slot } : {};
+  const highlight = isTarget ? "ring-2 ring-accent ring-offset-2 ring-offset-[#15171c]" : "";
 
-  if (!filled) {
+  if (!filled || isSource) {
     const body = (
       <>
         <span className="flex aspect-[63/88] w-full items-center justify-center rounded-[4.5%/3.2%] border border-dashed border-white/10 text-muted/60 transition-colors group-hover:border-accent/60 group-hover:text-accent">
-          <svg aria-hidden="true" viewBox="0 0 20 20" className="h-6 w-6">
-            <path fill="currentColor" d="M10 4a1 1 0 0 1 1 1v4h4a1 1 0 1 1 0 2h-4v4a1 1 0 1 1-2 0v-4H5a1 1 0 1 1 0-2h4V5a1 1 0 0 1 1-1Z" />
-          </svg>
+          {!isSource && (
+            <svg aria-hidden="true" viewBox="0 0 20 20" className="h-6 w-6">
+              <path fill="currentColor" d="M10 4a1 1 0 0 1 1 1v4h4a1 1 0 1 1 0 2h-4v4a1 1 0 1 1-2 0v-4H5a1 1 0 1 1 0-2h4V5a1 1 0 0 1 1-1Z" />
+            </svg>
+          )}
         </span>
         {SLEEVE_SHINE}
       </>
     );
     return interactive ? (
-      <button type="button" onClick={open} aria-label={`${where}: empty. Add a card`} className={`group ${SLEEVE}`}>
+      <button
+        type="button"
+        onClick={open}
+        aria-label={isSource ? `${where}: card picked up` : `${where}: empty. Add a card`}
+        className={`group ${SLEEVE} ${highlight}`}
+        {...dropProps}
+      >
         {body}
       </button>
     ) : (
@@ -305,7 +502,7 @@ function Pocket({ page, slot, filled, interactive, onOpen }: PocketProps) {
   const variant = filled.variant !== "normal" ? variantLabel(filled.variant) : null;
   const body = (
     <>
-      <span className="holo-card block" data-foil={foil} data-static="">
+      <span data-card-face="" className="holo-card block" data-foil={foil} data-static="">
         <span className="holo-card__inner block">
           <CardImage imageUrl={filled.card.image_url} imageSource={filled.card.image_source} alt="" quality="low" sizes="(min-width: 1024px) 11vw, 30vw" />
           {foil !== "none" && <span aria-hidden="true" className="holo-card__foil" />}
@@ -322,8 +519,11 @@ function Pocket({ page, slot, filled, interactive, onOpen }: PocketProps) {
     <button
       type="button"
       onClick={open}
+      onPointerDown={(e) => drag.onPocketPointerDown(e, here, filled)}
+      onContextMenu={(e) => e.preventDefault()}
       aria-label={`${where}: ${filled.card.display_name}, ${conditionLabel(filled.condition)}${variant ? `, ${variant}` : ""}. Inspect`}
-      className={`${SLEEVE} transition-transform hover:-translate-y-0.5`}
+      className={`${SLEEVE} transition-transform hover:-translate-y-0.5 ${highlight} ${isTarget ? "scale-[0.97]" : ""}`}
+      {...dropProps}
     >
       {body}
     </button>
@@ -343,7 +543,7 @@ const SPINE_HALF_PX = 14;
 function BookCover({ color, single = false, children }: { color: string; single?: boolean; children: ReactNode }) {
   const style: CSSProperties = { backgroundColor: coverSwatch(color) };
   return (
-    <div style={style} className={`leather relative rounded-[22px] p-4 sm:p-7 ${single ? "pl-9 sm:pl-11" : ""}`}>
+    <div data-binder-area="" style={style} className={`leather relative rounded-[22px] p-4 sm:p-7 ${single ? "pl-9 sm:pl-11" : ""}`}>
       <div aria-hidden="true" className="leather-stitch" />
       {children}
     </div>

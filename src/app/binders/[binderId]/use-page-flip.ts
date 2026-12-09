@@ -30,7 +30,13 @@ const easeOutCubic = (p: number) => 1 - (1 - p) ** 3;
  * Page turning for the binder: animated next/prev, drag or swipe to turn
  * (the page follows the pointer), and arrow keys. Honours reduced motion.
  */
-export function usePageFlip(count: number, current: number, onCommit: (unit: number) => void) {
+export function usePageFlip(
+  count: number,
+  current: number,
+  onCommit: (unit: number) => void,
+  /** True while something else owns the pointer (a card being dragged): no swipe turns then. */
+  isBlocked: () => boolean = () => false,
+) {
   const [flip, setFlipState] = useState<Flip | null>(null);
   const flipRef = useRef<Flip | null>(null);
   const frame = useRef<number | null>(null);
@@ -91,12 +97,19 @@ export function usePageFlip(count: number, current: number, onCommit: (unit: num
 
   const handlers = {
     onPointerDown(e: PointerEvent<HTMLElement>) {
-      if (flipRef.current || (e.pointerType === "mouse" && e.button !== 0)) return;
+      if (flipRef.current || isBlocked() || (e.pointerType === "mouse" && e.button !== 0)) return;
       drag.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, span: e.currentTarget.clientWidth * 0.8, dir: null };
     },
     onPointerMove(e: PointerEvent<HTMLElement>) {
       const d = drag.current;
       if (!d || e.pointerId !== d.pointerId) return;
+      if (isBlocked()) {
+        // A card was lifted from under this pointer: it is a card drag, not a page turn.
+        drag.current = null;
+        const f = flipRef.current;
+        if (d.dir && f) settle(f, d.dir === "next" ? 0 : 1);
+        return;
+      }
       const dx = e.clientX - d.x;
       const dy = e.clientY - d.y;
       if (!d.dir) {
