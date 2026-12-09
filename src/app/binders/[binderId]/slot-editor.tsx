@@ -97,7 +97,8 @@ interface MultiAdd {
 
 function CardPicker({ onPick, onCancel, multi }: { onPick: (card: SlotCard) => void; onCancel?: () => void; multi?: MultiAdd }) {
   const [query, setQuery] = useState("");
-  const [selecting, setSelecting] = useState(false);
+  // Empty pockets of ordinary binders: clicking cards picks them, one or several.
+  const selecting = Boolean(multi);
   // Picked cards stay picked across searches, in the order they were picked.
   const [selection, setSelection] = useState<{ card: SlotCard; variant: Variant }[]>([]);
   const selectedIds = useMemo(() => new Set(selection.map((s) => s.card.id)), [selection]);
@@ -184,19 +185,7 @@ function CardPicker({ onPick, onCancel, multi }: { onPick: (card: SlotCard) => v
         />
       </div>
 
-      {multi && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            aria-pressed={selecting}
-            onClick={() => setSelecting((on) => !on)}
-            className="rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-surface-2 aria-pressed:border-accent aria-pressed:bg-accent/10"
-          >
-            {selecting ? "Selecting several ✓" : "Select several"}
-          </button>
-          {selecting && <span className="text-xs text-muted">Tap cards to pick them; search again to add more.</span>}
-        </div>
-      )}
+      {multi && <p className="text-xs text-muted">Tap one card or several to pick them. Search again to add more to your picks.</p>}
 
       <div role="status" aria-live="polite" className="text-sm text-muted">
         {search.status === "loading" && "Searching…"}
@@ -259,6 +248,7 @@ function CardPicker({ onPick, onCancel, multi }: { onPick: (card: SlotCard) => v
       {multi && selection.length > 0 && (
         <SelectionPanel
           multi={multi}
+          onMoreOptions={selection.length === 1 ? () => onPick(selection[0].card) : undefined}
           selection={selection}
           full={selectionFull}
           onVariant={(id, variant) => setSelection((list) => list.map((s) => (s.card.id === id ? { ...s, variant } : s)))}
@@ -271,6 +261,8 @@ function CardPicker({ onPick, onCancel, multi }: { onPick: (card: SlotCard) => v
 
 interface SelectionPanelProps {
   multi: MultiAdd;
+  /** One card picked: open the full form (sleeve and so on) instead. */
+  onMoreOptions?: () => void;
   selection: { card: SlotCard; variant: Variant }[];
   full: boolean;
   onVariant: (cardId: string, variant: Variant) => void;
@@ -278,7 +270,7 @@ interface SelectionPanelProps {
 }
 
 /** The picked cards, each with its version, one condition for all, and the add button. */
-function SelectionPanel({ multi, selection, full, onVariant, onRemove }: SelectionPanelProps) {
+function SelectionPanel({ multi, onMoreOptions, selection, full, onVariant, onRemove }: SelectionPanelProps) {
   const [condition, setCondition] = useState<Condition>(DEFAULT_CONDITION);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -305,7 +297,7 @@ function SelectionPanel({ multi, selection, full, onVariant, onRemove }: Selecti
       <h3 id={headingId} className="text-sm font-semibold">
         {selection.length} {selection.length === 1 ? "card" : "cards"} picked{full ? " (the most at once)" : ""}
       </h3>
-      <ul className="max-h-48 space-y-2 overflow-y-auto pr-1">
+      <ul className="max-h-32 space-y-2 overflow-y-auto pr-1">
         {selection.map(({ card, variant }) => {
           const variants = availableVariants(card);
           return (
@@ -366,10 +358,19 @@ function SelectionPanel({ multi, selection, full, onVariant, onRemove }: Selecti
           disabled={pending}
           className="rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-accent-contrast transition-opacity hover:opacity-90 disabled:opacity-60"
         >
-          {pending ? "Adding…" : `Put ${selection.length} in binder`}
+          {pending ? "Adding…" : selection.length === 1 ? "Put in binder" : `Put ${selection.length} in binder`}
         </button>
+        {onMoreOptions && (
+          <button type="button" onClick={onMoreOptions} disabled={pending} className="py-2 text-sm text-accent underline-offset-2 hover:underline">
+            Choose a sleeve…
+          </button>
+        )}
       </div>
-      <p className="text-xs text-muted">They go into this pocket and the next empty ones, in clear sleeves. Pages are added if needed.</p>
+      <p className="text-xs text-muted">
+        {selection.length === 1
+          ? "It goes into this pocket, in a clear sleeve."
+          : "They go into this pocket and the next empty ones, in clear sleeves. Pages are added if needed."}
+      </p>
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
