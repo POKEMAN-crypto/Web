@@ -106,14 +106,14 @@ function SpreadBook({ pockets, pageCount, coverColor, slots, onOpen, page, onPag
 
   return (
     <div className="space-y-4">
-      <div className="mx-auto" style={{ maxWidth: bookMaxWidth(pockets, 2) }}>
+      <div className="binder-breakout">
         <BookCover color={coverColor}>
           <div
             {...handlers}
             role="group"
             aria-roledescription="binder"
             aria-label={`${label}. Use the arrow keys or drag a page to turn it.`}
-            className="relative grid touch-pan-y select-none grid-cols-2 [perspective:2600px]"
+            className="relative grid touch-pan-y select-none grid-cols-2 gap-x-7 [perspective:2600px]"
           >
             <PageStack side="left" pagesHidden={underLeft} />
             <PageStack side="right" pagesHidden={pageCount - underRight - 1} />
@@ -121,7 +121,7 @@ function SpreadBook({ pockets, pageCount, coverColor, slots, onOpen, page, onPag
             <BinderPage {...pageProps} index={underRight} side="right" interactive={!flip} />
             {flip && <SpreadLeaf flip={flip} {...pageProps} />}
             {flip && <TurnShadow flip={flip} />}
-            <Rings layout="spine" />
+            <Spine layout="center" />
             {!flip && <Preload {...pageProps} pages={[current * 2 - 2, current * 2 - 1, current * 2 + 2, current * 2 + 3]} columns={2} />}
           </div>
         </BookCover>
@@ -135,8 +135,9 @@ function SpreadLeaf({ flip, ...pageProps }: { flip: Flip } & PageCommon) {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-y-0 right-0 z-10 w-1/2 origin-left [transform-style:preserve-3d]"
-      style={{ transform: `rotateY(${-180 * flip.t}deg)` }}
+      className="pointer-events-none absolute inset-y-0 right-0 z-10 w-[calc(50%-14px)] [transform-style:preserve-3d]"
+      // Hinged at the middle of the spine, so the sheet lands exactly on the left page.
+      style={{ transform: `rotateY(${-180 * flip.t}deg)`, transformOrigin: `-${SPINE_HALF_PX}px 50%` }}
     >
       <div className="absolute inset-0 [backface-visibility:hidden]">
         <BinderPage {...pageProps} index={flip.a * 2 + 1} side="right" interactive={false} />
@@ -154,7 +155,7 @@ function SpreadLeaf({ flip, ...pageProps }: { flip: Flip } & PageCommon) {
 function TurnShadow({ flip }: { flip: Flip }) {
   const lift = Math.sin(Math.PI * flip.t);
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[5] grid grid-cols-2">
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[5] grid grid-cols-2 gap-x-7">
       <div className="bg-gradient-to-l from-black/50 to-transparent" style={{ opacity: flip.t > 0.5 ? lift : 0 }} />
       <div className="bg-gradient-to-r from-black/50 to-transparent" style={{ opacity: flip.t <= 0.5 ? lift : 0 }} />
     </div>
@@ -173,7 +174,7 @@ function SingleBook({ pockets, pageCount, coverColor, slots, onOpen, page, onPag
 
   return (
     <div className="space-y-4">
-      <div className="mx-auto" style={{ maxWidth: bookMaxWidth(pockets, 1) }}>
+      <div className="mx-auto max-w-[600px]">
         <BookCover color={coverColor} single>
           <div
             {...handlers}
@@ -198,7 +199,7 @@ function SingleBook({ pockets, pageCount, coverColor, slots, onOpen, page, onPag
             )}
             {!flip && <Preload {...pageProps} pages={[page - 1, page + 1]} columns={1} />}
           </div>
-          <Rings layout="edge" />
+          <Spine layout="edge" />
         </BookCover>
       </div>
       <BookNav label={label} onPrev={prev} onNext={next} canPrev={canPrev} canNext={canNext} />
@@ -223,10 +224,11 @@ interface BinderPageProps extends PageCommon {
   interactive: boolean;
 }
 
+// Pages darken towards the spine, where they curve into the binding.
 const SIDE_SHADE = {
-  left: "rounded-l-lg shadow-[inset_-22px_0_28px_-14px_rgba(0,0,0,0.75)]",
-  right: "rounded-r-lg shadow-[inset_22px_0_28px_-14px_rgba(0,0,0,0.75)]",
-  single: "rounded-lg shadow-[inset_22px_0_28px_-14px_rgba(0,0,0,0.6)]",
+  left: "rounded-l-md rounded-r-sm shadow-[inset_-34px_0_32px_-20px_rgba(0,0,0,0.85),0_2px_4px_rgba(0,0,0,0.5)]",
+  right: "rounded-r-md rounded-l-sm shadow-[inset_34px_0_32px_-20px_rgba(0,0,0,0.85),0_2px_4px_rgba(0,0,0,0.5)]",
+  single: "rounded-r-md rounded-l-sm shadow-[inset_34px_0_32px_-20px_rgba(0,0,0,0.75),0_2px_4px_rgba(0,0,0,0.5)]",
 } as const;
 
 /** One binder page. Memoised: turning re-renders the book on every frame. */
@@ -235,8 +237,8 @@ const BinderPage = memo(function BinderPage({ index, side, interactive, pockets,
   return (
     <section
       aria-label={interactive && exists ? `Page ${index + 1}` : undefined}
-      className={`relative h-full bg-gradient-to-b from-[#1d2027] to-[#15171c] px-[5%] pb-2 pt-[5%] ${SIDE_SHADE[side]} ${
-        side === "left" ? "pr-[7%]" : side === "right" ? "pl-[7%]" : "pl-[9%]"
+      className={`relative h-full bg-gradient-to-b from-[#191b20] to-[#111216] px-[5%] pb-2 pt-[5%] ${SIDE_SHADE[side]} ${
+        side === "left" ? "pr-[7%]" : side === "right" ? "pl-[7%]" : "pl-[7%]"
       }`}
     >
       {exists ? (
@@ -334,40 +336,29 @@ function Pocket({ page, slot, filled, interactive, onOpen }: PocketProps) {
 // Binder furniture
 // ---------------------------------------------------------------------------
 
-/** Book width that keeps the pages within the viewport height on laptops. */
-function bookMaxWidth(pockets: number, pagesAcross: 1 | 2): string {
-  const cols = pockets === 12 ? 4 : 3;
-  const pageHeightPerWidth = (3 / cols) * (88 / 63) * 1.12 + 0.1; // pockets + sleeves, gaps and margins
-  const fromHeight = `calc((100dvh - 230px) / ${pageHeightPerWidth.toFixed(3)} * ${pagesAcross})`;
-  return pagesAcross === 2 ? `max(760px, ${fromHeight})` : "560px";
-}
+/** Width of the leather spine between the two pages of a spread (gap-x-7). */
+const SPINE_HALF_PX = 14;
 
+/** Soft leather cover with stitching (styles: .leather in globals.css). */
 function BookCover({ color, single = false, children }: { color: string; single?: boolean; children: ReactNode }) {
-  const swatch = coverSwatch(color);
-  const style: CSSProperties = {
-    background: `linear-gradient(135deg, ${swatch} 0%, color-mix(in srgb, ${swatch} 62%, black) 100%)`,
-  };
+  const style: CSSProperties = { backgroundColor: coverSwatch(color) };
   return (
-    <div style={style} className={`relative rounded-2xl p-2.5 shadow-[0_30px_60px_-20px_rgba(0,0,0,0.85)] sm:p-3.5 ${single ? "pl-5 sm:pl-6" : ""}`}>
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-2xl bg-[radial-gradient(ellipse_at_25%_15%,rgba(255,255,255,0.14),transparent_55%)]" />
+    <div style={style} className={`leather relative rounded-[22px] p-4 sm:p-7 ${single ? "pl-9 sm:pl-11" : ""}`}>
+      <div aria-hidden="true" className="leather-stitch" />
       {children}
     </div>
   );
 }
 
-/** Metal rings: across the spine of a spread, or along the left edge of a single page. */
-function Rings({ layout }: { layout: "spine" | "edge" }) {
-  const position = layout === "spine" ? "left-1/2 -translate-x-1/2 w-12" : "left-2.5 -translate-x-1/2 w-7 sm:left-3";
+/** The bound spine: a soft fold in the leather between the pages, or down the left edge on phones. */
+function Spine({ layout }: { layout: "center" | "edge" }) {
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20">
-      {[0, 1, 2].map((i) => (
-        <span
-          key={i}
-          className={`absolute h-3.5 rounded-full bg-[linear-gradient(180deg,#f4f6fa_0%,#a9afba_35%,#5d6370_70%,#c9ced8_100%)] shadow-[0_3px_6px_rgba(0,0,0,0.6)] ${position}`}
-          style={{ top: `${18 + i * 32}%` }}
-        />
-      ))}
-    </div>
+    <div
+      aria-hidden="true"
+      className={`binder-spine pointer-events-none absolute w-7 ${
+        layout === "center" ? "-inset-y-4 left-1/2 -translate-x-1/2 sm:-inset-y-7" : "inset-y-0 left-1.5 sm:left-2"
+      }`}
+    />
   );
 }
 
