@@ -37,7 +37,7 @@ export function PricePanel({
                     Version
                   </th>
                   <th scope="col" className="py-1.5 pr-3 text-right font-normal">
-                    From
+                    Lowest <span className="whitespace-nowrap">(any language)</span>
                   </th>
                   <th scope="col" className="py-1.5 pr-3 text-right font-normal">
                     Trend
@@ -76,7 +76,8 @@ export function PricePanel({
           </div>
           <p className="px-4 pb-3 pt-2 text-xs text-muted">
             {price ? `From Cardmarket's price guide of ${guideDay(price.guide_date)}. ` : ""}
-            &ldquo;From&rdquo; is the cheapest offer in any condition and language; follow the link for offers in a given condition.
+            &ldquo;Lowest&rdquo; is the cheapest offer in any language and condition; Cardmarket&apos;s guide has no English-only
+            figure. The links open English offers.
           </p>
         </>
       )}
@@ -95,7 +96,7 @@ export function PocketPrice({ cardmarketId, price, variant, condition }: { cardm
         <span className="tabular-nums">
           {p ? (
             <>
-              From {money(p.from)} · Trend {money(p.trend)}
+              Lowest (any language) {money(p.from)} · Trend {money(p.trend)}
             </>
           ) : variant === "first_edition" ? (
             "1st Edition not priced separately"

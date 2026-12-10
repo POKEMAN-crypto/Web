@@ -57,10 +57,10 @@ Database changes live in `supabase/migrations/` and are applied with
   of the card's attacks) are dropped, and those cards and the ones TCGdex has no id for are matched by name
   plus ability and attack names, within the expansion that fits the set. About 120 cards (mostly trainer
   kits, which TCGdex lists without attacks) stay unmatched; their pages link to a Cardmarket search instead. Cardmarket keeps one product per card: its foil figures are the
-  reverse holo; it has no separate 1st Edition or per-condition prices. Card pages show From / Trend /
+  reverse holo; it has no separate 1st Edition or per-condition prices. Card pages show Lowest (any language) / Trend /
   30-day average per version; the inspector links to the card's offers in its condition or better
   (`cardmarketUrl` in `src/lib/prices/model.ts`); binders show their value at trend prices only (cards without a trend count as unpriced). The guide's
-  "low" (shown as "From") is the cheapest offer in any language; the guide has no per-language figures. Cardmarket's
+  "low" (shown as "Lowest (any language)") is the cheapest offer in any language; the guide has no per-language figures. Cardmarket's
   API is closed to new applications and its site must not be scraped, so live per-condition prices are
   only available through those links. Check Cardmarket's terms for price data before a public launch.
 
