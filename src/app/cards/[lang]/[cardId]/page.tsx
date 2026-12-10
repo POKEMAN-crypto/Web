@@ -105,7 +105,7 @@ async function CardContent({ params }: Pick<Props, "params">) {
                 </div>
               ))}
           </dl>
-          {lang === "en" && <PricePanel cardmarketId={card.cardmarket_id} price={price} variants={availableVariants(card)} />}
+          {lang === "en" && <PricePanel cardmarketId={card.cardmarket_id} cardName={card.name} price={price} variants={availableVariants(card)} />}
         </div>
       </div>
     </div>

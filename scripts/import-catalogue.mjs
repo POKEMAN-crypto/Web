@@ -15,6 +15,7 @@ import { createClient } from "@supabase/supabase-js";
 import { buildDisplayName, normalizeNumber, normalizeText } from "../src/lib/catalogue/normalize.mjs";
 import { printedVersions, reverseStats } from "./printed-versions.mjs";
 import { applyPtcgImages, copyFromLimitless } from "./card-images.mjs";
+import { fillCardmarketIds } from "./cardmarket-match.mjs";
 
 const API = "https://api.tcgdex.net/v2";
 const LANGS = ["en", "ja"];
@@ -139,15 +140,19 @@ const sortNumber = (localId) => toInt(localId.match(/\d+/)?.[0]);
 const toDate = (date) => (date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null);
 
 /**
- * First third-party id found across the card's variants.
+ * The card's third-party product id. TCGdex keeps it on the card itself for most sets, on a variant for some,
+ * and for Cardmarket also in its pricing block.
  * @param {any} card
  * @param {"cardmarket" | "tcgplayer"} key
  */
 function thirdPartyId(card, key) {
+  const top = toInt(card.thirdParty?.[key]);
+  if (top) return top;
   for (const v of card.variants_detailed ?? []) {
     const id = toInt(v?.thirdParty?.[key]);
     if (id) return id;
   }
+  if (key === "cardmarket") return toInt(card.pricing?.cardmarket?.idProduct);
   return null;
 }
 
@@ -295,6 +300,8 @@ async function main() {
   const cardRows = [];
   /** @type {string[]} */
   const failures = [];
+  /** @type {{ row: ReturnType<typeof buildCardRow>, card: any }[]} */
+  const built = [];
 
   for (const lang of langs) {
     const setList = await getJson(`${API}/${lang}/sets`);
@@ -314,12 +321,20 @@ async function main() {
         }
       });
       const stats = reverseStats(cards);
-      for (const card of cards) if (card) cardRows.push(buildCardRow(lang, setRow, card, stats));
+      for (const card of cards) {
+        if (!card) continue;
+        const row = buildCardRow(lang, setRow, card, stats);
+        cardRows.push(row);
+        built.push({ row, card });
+      }
       done++;
       process.stdout.write(`\r[${lang}] sets ${done}/${sets.length}  cards ${cardRows.length}   `);
     }
     process.stdout.write("\n");
   }
+
+  const cm = await fillCardmarketIds(built);
+  console.log(`Cardmarket product list: ${cm.matched} more cards matched in ${cm.sets.length} sets, ${cm.stillMissing} English cards still without`);
 
   const clearedAssets = await verifySetAssets(setRows);
   console.log(`Missing set logos/symbols cleared: ${clearedAssets}`);

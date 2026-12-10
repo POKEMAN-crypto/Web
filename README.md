@@ -50,8 +50,11 @@ Database changes live in `supabase/migrations/` and are applied with
 - Rarity spellings are normalized during import (see `RARITY_FIXES` in `scripts/import-catalogue.mjs`).
 - **Prices:** Cardmarket's public daily price guide
   (`downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_6.json`), loaded into `card_prices`
-  by `scripts/import-prices.mjs` for the products our cards point to (`cards.cardmarket_id`, from TCGdex;
-  about a third of cards have none yet). Cardmarket keeps one product per card: its foil figures are the
+  by `scripts/import-prices.mjs` for the products our cards point to (`cards.cardmarket_id`). The catalogue
+  import takes that id from TCGdex and, where TCGdex has none, matches the card in Cardmarket's public product
+  list (`products_singles_6.json`) by name plus ability and attack names, within the expansion that fits its
+  set (`scripts/cardmarket-match.mjs`). About 100 cards (mostly trainer kits, which TCGdex lists without
+  attacks) stay unmatched; their pages link to a Cardmarket search instead. Cardmarket keeps one product per card: its foil figures are the
   reverse holo; it has no separate 1st Edition or per-condition prices. Card pages show From / Trend /
   30-day average per version; the inspector links to the card's offers in its condition or better
   (`cardmarketUrl` in `src/lib/prices/model.ts`); binders show their value at trend prices. Cardmarket's

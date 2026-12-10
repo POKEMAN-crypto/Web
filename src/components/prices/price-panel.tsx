@@ -1,20 +1,32 @@
 import { conditionLabel, variantLabel, type Condition, type Variant } from "@/lib/binders/model";
-import { cardmarketUrl, formatEuro, guideDay, versionPrice, type CardPrice } from "@/lib/prices/model";
+import { cardmarketSearchUrl, cardmarketUrl, formatEuro, guideDay, versionPrice, type CardPrice } from "@/lib/prices/model";
 
 const money = (n: number | null) => (n === null ? "–" : formatEuro(n));
 
 /** Cardmarket prices for each version of a card, with a link to its offers. */
-export function PricePanel({ cardmarketId, price, variants }: { cardmarketId: number | null; price: CardPrice | null; variants: Variant[] }) {
+export function PricePanel({
+  cardmarketId,
+  cardName,
+  price,
+  variants,
+}: {
+  cardmarketId: number | null;
+  cardName: string;
+  price: CardPrice | null;
+  variants: Variant[];
+}) {
   return (
     <section aria-labelledby="prices-heading" className="rounded-xl border border-border bg-surface">
       <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 pt-3">
         <h2 id="prices-heading" className="text-sm font-semibold">
           Cardmarket prices
         </h2>
-        {cardmarketId !== null && <OffersLink cardmarketId={cardmarketId} label="See offers on Cardmarket" />}
+        {cardmarketId !== null && <OffersLink href={cardmarketUrl(cardmarketId)} label="See offers on Cardmarket" />}
       </div>
       {cardmarketId === null ? (
-        <p className="px-4 pb-3 pt-2 text-sm text-muted">This card isn&apos;t matched to Cardmarket yet, so there&apos;s no price.</p>
+        <div className="px-4 pb-3 pt-2">
+          <OffersLink href={cardmarketSearchUrl(cardName)} label={`Find ${cardName} on Cardmarket`} />
+        </div>
       ) : (
         <>
           <div className="overflow-x-auto px-4">
@@ -92,15 +104,15 @@ export function PocketPrice({ cardmarketId, price, variant, condition }: { cardm
           )}
         </span>
       </p>
-      <OffersLink cardmarketId={cardmarketId} variant={variant} condition={condition} label={`Offers in ${conditionLabel(condition)} or better`} />
+      <OffersLink href={cardmarketUrl(cardmarketId, { variant, condition })} label={`Offers in ${conditionLabel(condition)} or better`} />
     </div>
   );
 }
 
-function OffersLink({ cardmarketId, variant, condition, label }: { cardmarketId: number; variant?: Variant; condition?: Condition; label: string }) {
+function OffersLink({ href, label }: { href: string; label: string }) {
   return (
     <a
-      href={cardmarketUrl(cardmarketId, { variant, condition })}
+      href={href}
       target="_blank"
       rel="noopener noreferrer"
       className="inline-flex items-center gap-1 text-sm text-accent underline-offset-2 hover:underline"

@@ -59,6 +59,11 @@ const CONDITION_CODES: Record<Condition, number> = { MT: 1, NM: 2, EX: 3, GD: 4,
  * The card's offers on Cardmarket: English copies, at least `condition` if
  * given, and only reverse holos / 1st Editions for those versions.
  */
+/** Cardmarket's search for a card name, for the few cards with no Cardmarket product of their own. */
+export function cardmarketSearchUrl(name: string): string {
+  return `https://www.cardmarket.com/en/Pokemon/Products/Search?${new URLSearchParams({ searchString: name })}`;
+}
+
 export function cardmarketUrl(cardmarketId: number, options: { condition?: Condition; variant?: Variant } = {}): string {
   const params = new URLSearchParams({ idProduct: String(cardmarketId), language: "1" });
   if (options.condition) params.set("minCondition", String(CONDITION_CODES[options.condition]));
