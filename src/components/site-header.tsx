@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { signOut } from "@/app/auth/actions";
+import { Avatar } from "@/components/profiles/avatar";
 import { getCurrentUser } from "@/lib/auth";
 import { profileHref } from "@/lib/profiles/model";
 import { getMyProfile } from "@/lib/profiles/queries";
@@ -13,7 +14,7 @@ const NAV = [
   { href: "/sets", label: "Sets" },
 ] as const;
 
-const navLink = "rounded-md px-2.5 py-2 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-foreground sm:px-3";
+const navLink = "rounded-md px-2 py-2 text-sm min-[400px]:px-2.5 text-muted transition-colors hover:bg-surface-2 hover:text-foreground sm:px-3";
 
 export function SiteHeader() {
   return (
@@ -24,11 +25,17 @@ export function SiteHeader() {
           <span className="hidden min-[400px]:inline">{SITE_NAME}</span>
         </Link>
         <nav aria-label="Main" className="ml-auto min-w-0 overflow-x-auto [scrollbar-width:none]">
-          <ul className="flex items-center gap-0.5 sm:gap-1">
+          <ul className="flex items-center min-[400px]:gap-0.5 sm:gap-1">
             {NAV.map((item) => (
               <li key={item.href}>
-                <Link href={item.href} className={navLink}>
-                  {item.label}
+                <Link href={item.href} className={`${navLink} inline-flex items-center`}>
+                  {item.href === "/search" && (
+                    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-5 w-5 sm:hidden">
+                      <circle cx="8.5" cy="8.5" r="5.5" />
+                      <path strokeLinecap="round" d="m12.5 12.5 4.5 4.5" />
+                    </svg>
+                  )}
+                  <span className={item.href === "/search" ? "max-sm:sr-only" : undefined}>{item.label}</span>
                 </Link>
               </li>
             ))}
@@ -76,14 +83,14 @@ async function AccountNav() {
         </Link>
       </li>
       <li>
-        <Link href="/messages" className={`${navLink} inline-flex items-center gap-1.5`}>
+        <Link href="/messages" className={`${navLink} relative inline-flex items-center gap-1.5`}>
           {/* On phones a chat icon stands in for the word, so the header fits. */}
           <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-5 w-5 sm:hidden">
             <path strokeLinejoin="round" d="M4 4.5h12a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H9l-3.5 3v-3H4A1.5 1.5 0 0 1 2.5 13V6A1.5 1.5 0 0 1 4 4.5Z" />
           </svg>
           <span className="max-sm:sr-only">Messages</span>
           {unread > 0 && (
-            <span className="rounded-full bg-accent px-1.5 text-xs font-semibold leading-5 text-accent-contrast">
+            <span className="rounded-full bg-accent px-1.5 text-xs font-semibold leading-5 text-accent-contrast max-sm:absolute max-sm:top-0.5 max-sm:right-0 max-sm:px-1 max-sm:text-[10px] max-sm:leading-4">
               {unread}
               <span className="sr-only"> unread</span>
             </span>
@@ -91,8 +98,10 @@ async function AccountNav() {
         </Link>
       </li>
       <li>
-        <Link href={profile ? profileHref(profile.username) : "/profile"} className={navLink}>
-          Profile
+        <Link href={profile ? profileHref(profile.username) : "/profile"} className={`${navLink} inline-flex items-center`}>
+          {/* On phones the profile picture (or initial) stands in for the word. */}
+          <Avatar profile={profile} className="h-6 w-6 text-xs sm:hidden" />
+          <span className="max-sm:sr-only">Profile</span>
         </Link>
       </li>
       <li className="hidden sm:block">
