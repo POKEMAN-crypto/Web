@@ -4,6 +4,7 @@ import { signOut } from "@/app/auth/actions";
 import { getCurrentUser } from "@/lib/auth";
 import { profileHref } from "@/lib/profiles/model";
 import { getMyProfile } from "@/lib/profiles/queries";
+import { countUnreadConversations } from "@/lib/messages/queries";
 import { countIncomingOffers } from "@/lib/trades/queries";
 import { SITE_NAME } from "@/lib/site";
 
@@ -22,7 +23,7 @@ export function SiteHeader() {
           <span aria-hidden="true" className="inline-block h-6 w-[18px] rounded-[3px] bg-gradient-to-br from-accent to-amber-600 shadow" />
           <span className="hidden min-[400px]:inline">{SITE_NAME}</span>
         </Link>
-        <nav aria-label="Main" className="ml-auto">
+        <nav aria-label="Main" className="ml-auto min-w-0 overflow-x-auto [scrollbar-width:none]">
           <ul className="flex items-center gap-0.5 sm:gap-1">
             {NAV.map((item) => (
               <li key={item.href}>
@@ -55,7 +56,7 @@ async function AccountNav() {
       </li>
     );
   }
-  const [profile, offers] = await Promise.all([getMyProfile(), countIncomingOffers(user.id)]);
+  const [profile, offers, unread] = await Promise.all([getMyProfile(), countIncomingOffers(user.id), countUnreadConversations()]);
   return (
     <>
       <li>
@@ -70,6 +71,21 @@ async function AccountNav() {
             <span className="rounded-full bg-accent px-1.5 text-xs font-semibold leading-5 text-accent-contrast">
               {offers}
               <span className="sr-only"> {offers === 1 ? "offer" : "offers"} waiting</span>
+            </span>
+          )}
+        </Link>
+      </li>
+      <li>
+        <Link href="/messages" className={`${navLink} inline-flex items-center gap-1.5`}>
+          {/* On phones a chat icon stands in for the word, so the header fits. */}
+          <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-5 w-5 sm:hidden">
+            <path strokeLinejoin="round" d="M4 4.5h12a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H9l-3.5 3v-3H4A1.5 1.5 0 0 1 2.5 13V6A1.5 1.5 0 0 1 4 4.5Z" />
+          </svg>
+          <span className="max-sm:sr-only">Messages</span>
+          {unread > 0 && (
+            <span className="rounded-full bg-accent px-1.5 text-xs font-semibold leading-5 text-accent-contrast">
+              {unread}
+              <span className="sr-only"> unread</span>
             </span>
           )}
         </Link>

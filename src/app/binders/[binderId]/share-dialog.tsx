@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useId, useState, useTransition } from "react";
 import { Modal } from "@/components/ui/modal";
 import { ShareButtons } from "@/components/ui/share-buttons";
-import { profileHref, type PublicProfile } from "@/lib/profiles/model";
+import { profileHref, type ProfileSummary } from "@/lib/profiles/model";
 import { removeShare, setBinderPublic, setShareLink, shareWithUser, type ActionResult } from "../actions";
 
 interface ShareDialogProps {
@@ -13,7 +13,7 @@ interface ShareDialogProps {
   isPublic: boolean;
   /** The owner's username; null until they create a profile. */
   ownerUsername: string | null;
-  people: PublicProfile[];
+  people: ProfileSummary[];
   /** Full share-link URL, or null when the link is off. */
   linkUrl: string | null;
 }

@@ -1,6 +1,6 @@
 import "server-only";
 import { getCurrentUser, requireUser } from "@/lib/auth";
-import type { PublicProfile } from "@/lib/profiles/model";
+import type { ProfileSummary, PublicProfile } from "@/lib/profiles/model";
 import { getProfilesById } from "@/lib/profiles/queries";
 import { userDb } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/database.types";
@@ -126,7 +126,7 @@ export async function listSharedWithMe(): Promise<BinderWithOwner[]> {
 }
 
 export interface BinderSharing {
-  people: PublicProfile[];
+  people: ProfileSummary[];
   linkToken: string | null;
 }
 

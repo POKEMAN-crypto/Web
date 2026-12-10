@@ -4,6 +4,7 @@ import { signOut } from "@/app/auth/actions";
 import { requireUser, safeReturnPath } from "@/lib/auth";
 import { getMyProfile } from "@/lib/profiles/queries";
 import { ProfileForm } from "./profile-form";
+import { ProfileImages } from "./profile-images";
 
 export const metadata: Metadata = {
   title: "Your profile",
@@ -36,7 +37,22 @@ async function ProfileSettings({ searchParams }: Pick<PageProps<"/profile">, "se
             : "Pick a username so other collectors can find you, see your public binders and share binders with you."}
         </p>
       </div>
-      <ProfileForm username={profile?.username ?? ""} displayName={profile?.display_name ?? ""} next={next} isNew={!profile} />
+      {profile && <ProfileImages username={profile.username} avatarPath={profile.avatar_path} bannerPath={profile.banner_path} />}
+      <section aria-labelledby="details-heading" className="space-y-4">
+        {profile && (
+          <h2 id="details-heading" className="text-lg font-semibold">
+            Details
+          </h2>
+        )}
+        <ProfileForm
+          username={profile?.username ?? ""}
+          displayName={profile?.display_name ?? ""}
+          bio={profile?.bio ?? ""}
+          country={profile?.country ?? ""}
+          next={next}
+          isNew={!profile}
+        />
+      </section>
       <div className="border-t border-border pt-5">
         <form action={signOut}>
           <button type="submit" className="rounded-lg px-3 py-2 text-sm text-muted hover:bg-surface-2 hover:text-foreground">

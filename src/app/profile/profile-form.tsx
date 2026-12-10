@@ -1,12 +1,15 @@
 "use client";
 
-import { useActionState } from "react";
-import { DISPLAY_NAME_MAX, USERNAME_MAX } from "@/lib/profiles/model";
+import { useActionState, useState } from "react";
+import { COUNTRIES } from "@/lib/profiles/countries";
+import { BIO_MAX, DISPLAY_NAME_MAX, USERNAME_MAX } from "@/lib/profiles/model";
 import { saveProfile, type ProfileFormState } from "./actions";
 
 interface ProfileFormProps {
   username: string;
   displayName: string;
+  bio: string;
+  country: string;
   next: string;
   isNew: boolean;
 }
@@ -14,9 +17,10 @@ interface ProfileFormProps {
 const input =
   "h-11 w-full rounded-lg border border-border bg-background px-3 text-base focus:border-focus focus:outline-none";
 
-export function ProfileForm({ username, displayName, next, isNew }: ProfileFormProps) {
+export function ProfileForm({ username, displayName, bio, country, next, isNew }: ProfileFormProps) {
   const [state, action, pending] = useActionState<ProfileFormState, FormData>(saveProfile, { error: null });
-  const values = state.values ?? { username, displayName };
+  const values = state.values ?? { username, displayName, bio, country };
+  const [bioLength, setBioLength] = useState([...values.bio].length);
 
   return (
     <form action={action} className="max-w-md space-y-5" noValidate>
@@ -61,6 +65,45 @@ export function ProfileForm({ username, displayName, next, isNew }: ProfileFormP
           className={input}
         />
       </div>
+      {!isNew && (
+        <>
+          <div className="space-y-1.5">
+            <div className="flex items-baseline justify-between gap-3">
+              <label htmlFor="bio" className="block text-sm font-medium">
+                Bio <span className="font-normal text-muted">(optional)</span>
+              </label>
+              <span id="bio-count" aria-live="polite" className={`text-xs tabular-nums ${bioLength > BIO_MAX ? "text-danger" : "text-muted"}`}>
+                {bioLength}/{BIO_MAX}
+              </span>
+            </div>
+            <textarea
+              id="bio"
+              name="bio"
+              rows={4}
+              defaultValue={values.bio}
+              key={values.bio}
+              onChange={(e) => setBioLength([...e.target.value].length)}
+              aria-describedby="bio-count"
+              placeholder="What you collect, what you're hunting for…"
+              className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-base focus:border-focus focus:outline-none"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="country" className="block text-sm font-medium">
+              Country <span className="font-normal text-muted">(optional)</span>
+            </label>
+            <select id="country" name="country" defaultValue={values.country} key={values.country} className={input}>
+              <option value="">Don’t show a country</option>
+              {COUNTRIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-muted">Shown with its flag on your profile.</p>
+          </div>
+        </>
+      )}
       {state.error && (
         <p role="alert" className="text-sm text-danger">
           {state.error}
@@ -74,7 +117,7 @@ export function ProfileForm({ username, displayName, next, isNew }: ProfileFormP
         {pending ? "Saving…" : isNew ? "Create profile" : "Save"}
       </button>
       <p className="text-xs text-muted">
-        Your username and display name are public. Your email is never shown to anyone.
+        Everything on your profile is public. Your email is never shown to anyone.
       </p>
     </form>
   );

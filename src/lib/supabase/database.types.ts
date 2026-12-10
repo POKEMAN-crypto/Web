@@ -233,16 +233,80 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"profiles": {
+                },"conversations": {
                   Row: {
-                    "created_at": string,"display_name": string | null,"id": string,"updated_at": string,"username": string
+                    "created_at": string,"id": string,"last_body": string | null,"last_kind": string | null,"last_message_at": string,"last_sender_id": string | null,"user_a": string,"user_a_read_at": string | null,"user_b": string,"user_b_read_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"display_name"?: string | null,"id"?: string,"updated_at"?: string,"username": string
+                    "created_at"?: string,"id"?: string,"last_body"?: string | null,"last_kind"?: string | null,"last_message_at"?: string,"last_sender_id"?: string | null,"user_a": string,"user_a_read_at"?: string | null,"user_b": string,"user_b_read_at"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"display_name"?: string | null,"id"?: string,"updated_at"?: string,"username"?: string
+                    "created_at"?: string,"id"?: string,"last_body"?: string | null,"last_kind"?: string | null,"last_message_at"?: string,"last_sender_id"?: string | null,"user_a"?: string,"user_a_read_at"?: string | null,"user_b"?: string,"user_b_read_at"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "conversations_last_sender_id_fkey"
+      columns: ["last_sender_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "conversations_user_a_fkey"
+      columns: ["user_a"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "conversations_user_b_fkey"
+      columns: ["user_b"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"messages": {
+                  Row: {
+                    "body": string | null,"conversation_id": string,"created_at": string,"id": string,"kind": string,"sender_id": string,"trade_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body"?: string | null,"conversation_id": string,"created_at"?: string,"id"?: string,"kind"?: string,"sender_id": string,"trade_id"?: string | null
+                  }
+                  Update: {
+                    "body"?: string | null,"conversation_id"?: string,"created_at"?: string,"id"?: string,"kind"?: string,"sender_id"?: string,"trade_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "messages_conversation_id_fkey"
+      columns: ["conversation_id"]
+isOneToOne: false
+      referencedRelation: "conversations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "messages_sender_id_fkey"
+      columns: ["sender_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "messages_trade_id_fkey"
+      columns: ["trade_id"]
+isOneToOne: false
+      referencedRelation: "trades"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"profiles": {
+                  Row: {
+                    "avatar_path": string | null,"banner_path": string | null,"bio": string | null,"country": string | null,"created_at": string,"display_name": string | null,"id": string,"updated_at": string,"username": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "avatar_path"?: string | null,"banner_path"?: string | null,"bio"?: string | null,"country"?: string | null,"created_at"?: string,"display_name"?: string | null,"id"?: string,"updated_at"?: string,"username": string
+                  }
+                  Update: {
+                    "avatar_path"?: string | null,"banner_path"?: string | null,"bio"?: string | null,"country"?: string | null,"created_at"?: string,"display_name"?: string | null,"id"?: string,"updated_at"?: string,"username"?: string
                   }
                   Relationships: [
                     
@@ -352,6 +416,9 @@ isOneToOne: false
 "get_shared_binder":
 { Args: { "p_token": string }; Returns: Json
                            },
+"mark_conversation_read":
+{ Args: { "p_conversation": string }; Returns: undefined
+                           },
 "move_binder_card":
 { Args: { "p_binder": string,"p_from_page": number,"p_from_slot": number,"p_to_page": number,"p_to_slot": number }; Returns: undefined
                            },
@@ -363,8 +430,14 @@ isOneToOne: false
               "display_name": string,"has_first_edition": boolean,"has_holo": boolean,"has_normal": boolean,"has_reverse": boolean,"id": string,"image_source": string,"image_url": string,"lang": string,"local_id": string,"name": string,"rarity": string,"score": number,"set_code": string,"set_id": string,"set_name": string
             }[]
                            },
+"send_message":
+{ Args: { "p_body": string,"p_recipient": string }; Returns: string
+                           },
 "start_master_set":
 { Args: { "p_set_id": string }; Returns: string
+                           },
+"unread_conversation_count":
+{ Args: Record<PropertyKey, never>; Returns: number
                            }
           }
           Enums: {

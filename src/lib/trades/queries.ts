@@ -80,21 +80,46 @@ export async function getReceivingBinders(): Promise<BinderChoice[]> {
 const STATUSES: readonly TradeStatus[] = ["pending", "accepted", "declined", "cancelled"];
 const parseStatus = (v: string): TradeStatus => (STATUSES as readonly string[]).includes(v) ? (v as TradeStatus) : "cancelled";
 
+const TRADE_FIELDS = `id, sender_id, recipient_id, status, created_at, responded_at, items:trade_items(position, from_sender, condition, variant, sleeve, card:cards(${CARD_FIELDS}))` as const;
+
 /** The signed-in user's trades, sent and received, newest first (the latest 100). */
 export async function listMyTrades(): Promise<Trade[]> {
   const user = await requireUser("/trades");
   const db = await userDb();
   const { data, error } = await db
     .from("trades")
-    .select(`id, sender_id, recipient_id, status, created_at, responded_at, items:trade_items(position, from_sender, condition, variant, sleeve, card:cards(${CARD_FIELDS}))`)
+    .select(TRADE_FIELDS)
     .or(`sender_id.eq.${user.id},recipient_id.eq.${user.id}`)
     .order("created_at", { ascending: false })
     .limit(100);
   if (error) throw new Error(`Loading trades failed: ${error.message}`);
+  return toTrades(user.id, data);
+}
 
-  const profiles = await getProfilesById(data.map((t) => (t.sender_id === user.id ? t.recipient_id : t.sender_id)));
-  return data.map((t) => {
-    const outgoing = t.sender_id === user.id;
+/** Particular trades of the signed-in user (others are left out by row-level security). */
+export async function getTradesById(userId: string, ids: string[]): Promise<Map<string, Trade>> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return new Map();
+  const db = await userDb();
+  const { data, error } = await db.from("trades").select(TRADE_FIELDS).in("id", unique);
+  if (error) throw new Error(`Loading trades failed: ${error.message}`);
+  return new Map((await toTrades(userId, data)).map((t) => [t.id, t]));
+}
+
+type TradeRow = {
+  id: string;
+  sender_id: string;
+  recipient_id: string;
+  status: string;
+  created_at: string;
+  responded_at: string | null;
+  items: { position: number; from_sender: boolean; condition: string; variant: string; sleeve: string; card: CardRow | null }[];
+};
+
+async function toTrades(userId: string, rows: TradeRow[]): Promise<Trade[]> {
+  const profiles = await getProfilesById(rows.map((t) => (t.sender_id === userId ? t.recipient_id : t.sender_id)));
+  return rows.map((t) => {
+    const outgoing = t.sender_id === userId;
     const partnerId = outgoing ? t.recipient_id : t.sender_id;
     const partner = profiles.get(partnerId);
     const items = [...t.items].sort((a, b) => a.position - b.position);
