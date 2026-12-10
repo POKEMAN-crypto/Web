@@ -12,6 +12,7 @@ import { listPublicBinders } from "@/lib/binders/queries";
 import { countryName } from "@/lib/profiles/countries";
 import { profileHref, profileImageUrl, profileName } from "@/lib/profiles/model";
 import { getProfileByUsername } from "@/lib/profiles/queries";
+import { SITE_NAME } from "@/lib/site";
 import { siteUrl } from "@/lib/supabase/env";
 
 type Props = PageProps<"/u/[username]">;
@@ -100,7 +101,7 @@ async function ProfileContent({ params }: Pick<Props, "params">) {
                 so other collectors know who you are.
               </p>
             )}
-            <ShareButtons url={`${siteUrl()}${profileHref(profile.username)}`} title={`${name} on TCG Binder`} copyLabel="Copy profile link" />
+            <ShareButtons url={`${siteUrl()}${profileHref(profile.username)}`} title={`${name} on ${SITE_NAME}`} copyLabel="Copy profile link" />
           </div>
         </div>
       </header>

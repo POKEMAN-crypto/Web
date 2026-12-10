@@ -1,2 +1,2 @@
-/** Working name; change it here when the product name is decided. */
-export const SITE_NAME = "TCG Binder";
+/** The product name, shown in the header, tab titles and share text. Change it here only. */
+export const SITE_NAME = "Bindo";

@@ -1,4 +1,4 @@
-# TCG Binder
+# Bindo
 
 A tool for Pokémon card collectors: search every card by its Cardmarket-style name
 (e.g. `Slaking (RS 12)`), browse sets, and keep your cards in virtual binders.
