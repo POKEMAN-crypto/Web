@@ -25,6 +25,8 @@ const CONCURRENCY = 8;
 const CACHE_DIR = path.resolve(".cache/tcgdex");
 const URL_CHECK_CACHE = path.resolve(".cache/url-checks.json");
 const OVERRIDES_FILE = path.resolve("data/set-code-overrides.json");
+/** Sets whose card names show the number alone (from the overrides file). @type {Set<string>} */
+let numberOnlySets = new Set();
 const UPSERT_BATCH = 500;
 
 const args = new Set(process.argv.slice(2));
@@ -198,7 +200,8 @@ function buildCardRow(lang, setRow, card, stats) {
     number_norm: normalizeNumber(localId),
     name: card.name,
     name_norm: normalizeText(card.name),
-    display_name: buildDisplayName(card.name, setRow.code, localId),
+    // Promo numbers like "XY24" already say which set they are from; listed sets leave the code out.
+    display_name: buildDisplayName(card.name, numberOnlySets.has(setRow.id) ? null : setRow.code, localId),
     set_code: setRow.code,
     category: card.category ?? null,
     rarity: normalizeRarity(card.rarity),
@@ -285,15 +288,19 @@ async function verifySetAssets(setRows) {
 async function loadOverrides() {
   try {
     const raw = JSON.parse(await fs.readFile(OVERRIDES_FILE, "utf8"));
-    return /** @type {Record<string, string>} */ (raw.codes ?? {});
+    return {
+      codes: /** @type {Record<string, string>} */ (raw.codes ?? {}),
+      numberOnly: new Set(/** @type {string[]} */ (raw.numberOnly ?? [])),
+    };
   } catch (err) {
-    if (/** @type {NodeJS.ErrnoException} */ (err).code === "ENOENT") return {};
+    if (/** @type {NodeJS.ErrnoException} */ (err).code === "ENOENT") return { codes: {}, numberOnly: new Set() };
     throw err;
   }
 }
 
 async function main() {
-  const overrides = await loadOverrides();
+  const { codes: overrides, numberOnly } = await loadOverrides();
+  numberOnlySets = numberOnly;
   /** @type {ReturnType<typeof buildSetRow>[]} */
   const setRows = [];
   /** @type {ReturnType<typeof buildCardRow>[]} */
@@ -334,7 +341,7 @@ async function main() {
   }
 
   const cm = await fillCardmarketIds(built);
-  console.log(`Cardmarket product list: ${cm.matched} more cards matched in ${cm.sets.length} sets, ${cm.stillMissing} English cards still without`);
+  console.log(`Cardmarket product list: ${cm.dropped} Japanese and ${cm.wrongCard} wrong-card TCGdex ids dropped, ${cm.doubted} doubtful (${cm.restored} kept), ${cm.matched} cards matched in ${cm.sets.length} sets, ${cm.stillMissing} English cards still without`);
 
   const clearedAssets = await verifySetAssets(setRows);
   console.log(`Missing set logos/symbols cleared: ${clearedAssets}`);

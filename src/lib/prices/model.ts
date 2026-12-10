@@ -39,9 +39,9 @@ export function versionPrice(price: CardPrice | null | undefined, variant: Varia
   return p.from === null && p.trend === null && p.avg30 === null ? null : p;
 }
 
-/** The figure used for collection values: the trend, else the 30-day average. */
+/** The figure used for collection values: Cardmarket's trend price, and nothing else. */
 export function valueOf(price: VersionPrice | null): number | null {
-  return price?.trend ?? price?.avg30 ?? null;
+  return price?.trend ?? null;
 }
 
 const euros = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" });

@@ -1,4 +1,7 @@
 {
-  "_comment": "Set codes for sets TCGdex has no official abbreviation for, keyed '<lang>:<tcgdex set id>'. Add an entry only after checking the code Cardmarket uses for that set.",
-  "codes": {}
+  "_comment": "Set codes for sets TCGdex has no official abbreviation for, keyed '<lang>:<tcgdex set id>'. Add an entry only after checking the code Cardmarket uses for that set. numberOnly: sets whose card names show the number alone, e.g. 'Greninja (XY24)', because the number already carries the set's prefix.",
+  "codes": {},
+  "numberOnly": [
+    "en:xyp"
+  ]
 }

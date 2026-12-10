@@ -14,6 +14,12 @@ const CACHE_FILE = path.resolve(".cache/cardmarket/products_singles_6.json");
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_BYTES = 100 * 1024 * 1024;
 
+/**
+ * Cardmarket expansions of Japanese cards, which share the list with English ones. TCGdex points some English
+ * cards at them; those ids are dropped and the cards matched again among English products.
+ */
+const JAPANESE_EXPANSIONS = new Map([[4159, "Japanese XY promos (Suzukisan, Mario Pikachu...)"]]);
+
 /** @typedef {{ idProduct: number, idExpansion: number, name: string, base: string, tokens: string[] }} Product */
 
 /**
@@ -53,9 +59,39 @@ export function splitProductName(name) {
 
 /** Ability and attack names of a TCGdex card. @param {any} card */
 export function cardTokens(card) {
-  const names = [...(card.abilities ?? []), ...(card.attacks ?? [])].map((x) => (typeof x?.name === "string" ? normName(x.name) : ""));
+  // Cardmarket leaves Ancient Traits ("Ω Barrier", "Δ Plus") out of its names.
+  // Some TCGdex cards carry a placeholder ability named "{title}".
+  const abilities = (card.abilities ?? []).filter(
+    (/** @type {any} */ a) => a?.type !== "Ancient Trait" && typeof a?.name === "string" && !a.name.includes("{"),
+  );
+  const names = [...abilities, ...(card.attacks ?? [])].map((x) => (typeof x?.name === "string" ? normName(x.name) : ""));
   return names.filter(Boolean);
 }
+
+const KINDS = ["ex", "gx", "v", "vmax", "vstar", "gold star", "legend", "break", "prime", "lv.x"];
+/** Words many unrelated cards share, so they don't count as a name in common. */
+const FILLER_WORDS = new Set(["gold", "star", "delta", "species", "energy", "team", "the", "and", "basic", "mega"]);
+
+/**
+ * Loose test for a TCGdex id whose product name is spelled differently ("Imposter"/"Impostor", "alpha"/"α"):
+ * the names share a word and are the same kind of card (both ex, both GX, both Gold Star... or neither).
+ * @param {string} cardName @param {Product} p
+ */
+function couldBeSameCard(cardName, p) {
+  const greek = (/** @type {string} */ n) => n.replace(/α/g, " alpha ").replace(/β/g, " beta ").replace(/γ/g, " gamma ");
+  const ours = normName(greek(cardName)).replace(/(?<!gold )\bstar\b/g, "gold star");
+  // Only the name: drop the attack list, keep short markers like "[Ice]" or "[G]".
+  const theirs = normName(greek(p.name.replace(/\[[^\]]*\|[^\]]*\]/g, "").replace(/[[\]]/g, " ")));
+  const words = (/** @type {string} */ n) =>
+    new Set(n.split(" ").filter((w) => w.length > 2 && !KINDS.includes(w) && !FILLER_WORDS.has(w)));
+  const a = words(ours);
+  if (![...words(theirs)].some((w) => a.has(w))) return false;
+  const kind = (/** @type {string} */ n) => KINDS.filter((k) => ` ${n} `.includes(` ${k} `)).join();
+  return kind(ours) === kind(theirs);
+}
+
+/** Name without a leading "basic" ("Basic Grass Energy"). @param {string} n */
+const baseName = (n) => n.replace(/^basic /, "");
 
 const keyOf = (/** @type {string} */ base, /** @type {string[]} */ tokens) => `${base}|${[...tokens].sort().join("|")}`;
 
@@ -133,25 +169,50 @@ export function pairInExpansion(cards, products) {
     }
   };
 
-  pass((c) => keyOf(c.base, c.tokens), (p) => [keyOf(p.base, p.tokens)]);
+  pass((c) => keyOf(baseName(c.base), c.tokens), (p) => [keyOf(baseName(p.base), p.tokens)]);
   // A product with one extra bracket word stands for the card without it.
   pass(
-    (c) => keyOf(c.base, c.tokens),
-    (p) => (p.tokens.length ? p.tokens.map((_, i) => keyOf(p.base, p.tokens.filter((__, j) => j !== i))) : []),
+    (c) => keyOf(baseName(c.base), c.tokens),
+    (p) => (p.tokens.length ? p.tokens.map((_, i) => keyOf(baseName(p.base), p.tokens.filter((__, j) => j !== i))) : []),
   );
   return result;
 }
 
 /**
  * @param {{ row: any, card: any }[]} entries every built card row with its TCGdex card (rows are updated in place)
- * @returns {Promise<{ matched: number, stillMissing: number, sets: string[] }>}
+ * @returns {Promise<{ matched: number, dropped: number, wrongCard: number, doubted: number, restored: number, stillMissing: number, sets: string[] }>}
  */
 export async function fillCardmarketIds(entries) {
   const products = parseProducts((await loadProducts()).products);
   const byId = new Map(products.map((p) => [p.idProduct, p]));
   /** @type {Map<number, Product[]>} */
   const byExpansion = new Map();
-  for (const p of products) byExpansion.set(p.idExpansion, [...(byExpansion.get(p.idExpansion) ?? []), p]);
+  for (const p of products) {
+    if (!JAPANESE_EXPANSIONS.has(p.idExpansion)) byExpansion.set(p.idExpansion, [...(byExpansion.get(p.idExpansion) ?? []), p]);
+  }
+  let dropped = 0;
+  // TCGdex's ids are checked against the product they point to. A different card (another name, or the
+  // same name with none of the card's attacks) has its id taken away and is matched again below; if
+  // nothing better turns up and the name agreed, the original id is put back.
+  /** @type {Map<any, number>} */
+  const doubted = new Map();
+  let wrongCard = 0;
+  for (const e of entries) {
+    const p = byId.get(e.row.cardmarket_id);
+    if (!p) continue;
+    if (JAPANESE_EXPANSIONS.has(p.idExpansion)) {
+      e.row.cardmarket_id = null;
+      dropped++;
+      continue;
+    }
+    const sameName = baseName(p.base) === baseName(normName(e.card.name ?? ""));
+    const ours = cardTokens(e.card);
+    const sharesAttack = !ours.length || !p.tokens.length || ours.some((t) => p.tokens.includes(t));
+    if (sameName && sharesAttack) continue;
+    if (couldBeSameCard(e.card.name ?? "", p)) doubted.set(e.row, p.idProduct);
+    else wrongCard++;
+    e.row.cardmarket_id = null;
+  }
 
   const taken = new Set(entries.map((e) => e.row.cardmarket_id).filter(Boolean));
   /** @type {Map<string, { row: any, card: any }[]>} */
@@ -206,6 +267,13 @@ export async function fillCardmarketIds(entries) {
     }
     sets.push(setId);
   }
+  let restored = 0;
+  for (const [row, id] of doubted) {
+    if (row.cardmarket_id || taken.has(id)) continue;
+    row.cardmarket_id = id;
+    taken.add(id);
+    restored++;
+  }
   const stillMissing = entries.filter((e) => e.row.lang === "en" && !e.row.cardmarket_id).length;
-  return { matched, stillMissing, sets };
+  return { matched, dropped, wrongCard, doubted: doubted.size, restored, stillMissing, sets };
 }

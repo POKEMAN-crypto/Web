@@ -261,8 +261,8 @@ export function BinderBook({
               Worth <span className="text-foreground tabular-nums">{formatEuro(worth.have)}</span>
             </>
           )}{" "}
-          <span title="At Cardmarket trend prices">(Cardmarket trend)</span>
-          {worth.unpriced > 0 && ` · ${worth.unpriced} ${worth.unpriced === 1 ? "card" : "cards"} without a price`}
+          at Cardmarket trend prices
+          {worth.unpriced > 0 && ` · ${worth.unpriced} ${worth.unpriced === 1 ? "card" : "cards"} without a trend price`}
         </p>
       )}
       {locked && binderId && !complete && <FillMasterSet binderId={binderId} missing={targets.length - shownSlots.length} />}
