@@ -514,7 +514,7 @@ function SpreadBook({ pockets, pageCount, cover, slots, targets, locked, onOpen,
             role="group"
             aria-roledescription="binder"
             aria-label={`${label}. Use the arrow keys or drag a page to turn it.`}
-            className="relative grid touch-pan-y select-none grid-cols-2 gap-x-7 [-webkit-touch-callout:none] [perspective:2600px]"
+            className="relative grid touch-pan-y select-none grid-cols-2 gap-x-3 [-webkit-touch-callout:none] [perspective:4200px]"
           >
             <PageStack side="left" pagesHidden={Math.min(pageCount, leftNo - 2)} />
             <PageStack side="right" pagesHidden={Math.min(pageCount, pageCount + 1 - rightNo)} />
@@ -538,37 +538,109 @@ function SpreadBook({ pockets, pageCount, cover, slots, targets, locked, onOpen,
   );
 }
 
+/** How thick a turning cover board and page sleeve are, in px. */
+const BOARD_PX = 8;
+const SHEET_PX = 2;
+
+/**
+ * The sheet being turned: a page sleeve, or a cover board when opening or
+ * closing the binder. It has two faces with its thickness between them and
+ * an edge you see as it stands up, and is lit by its angle: brightest lying
+ * flat, darkest standing on edge, with a sheen sliding across as it moves.
+ */
 function SpreadLeaf({ flip, front, back, cover, ...pageProps }: { flip: Flip; front: Face; back: Face; cover: CoverInfo } & PageCommon) {
+  const board = front.kind !== "page" && back.kind !== "page";
+  const half = (board ? BOARD_PX : SHEET_PX) / 2;
+  // Light falls from above: a face gets darker the further it turns from lying flat.
+  const frontShade = 0.62 * (1 - Math.cos(Math.PI * Math.min(flip.t, 0.5)));
+  const backShade = 0.62 * (1 - Math.cos(Math.PI * Math.min(1 - flip.t, 0.5)));
+  const moving = Math.sin(Math.PI * flip.t);
+  // Cover boards reach past the page to the binder's edges (PANEL_INSET).
+  const out = board ? PAGE_TO_EDGE_PX : 0;
+  const edgeStyle = (kind: "right" | "top" | "bottom"): CSSProperties =>
+    kind === "right"
+      ? { top: board ? -out + 22 : 0, bottom: board ? -out + 22 : 0, right: -out - half, width: half * 2, transform: "rotateY(90deg)" }
+      : {
+          left: -SPINE_HALF_PX,
+          right: -out + 22,
+          height: half * 2,
+          top: kind === "top" ? -out - half : undefined,
+          bottom: kind === "bottom" ? -out - half : undefined,
+          transform: "rotateX(90deg)",
+        };
+
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-y-0 right-0 z-10 w-[calc(50%-14px)] [transform-style:preserve-3d]"
+      style={{ transform: `rotateY(${-180 * flip.t}deg)`, transformOrigin: `-${SPINE_HALF_PX}px 50%`, width: `calc(50% - ${SPINE_HALF_PX}px)` }}
       // Hinged at the middle of the spine, so the sheet lands exactly on the left page.
-      style={{ transform: `rotateY(${-180 * flip.t}deg)`, transformOrigin: `-${SPINE_HALF_PX}px 50%` }}
+      className="pointer-events-none absolute inset-y-0 right-0 z-10 [transform-style:preserve-3d]"
     >
-      <div className="absolute inset-0 [backface-visibility:hidden]">
+      <div className="absolute inset-0 [backface-visibility:hidden]" style={{ transform: `translateZ(${half}px)` }}>
         <FaceView {...pageProps} face={front} side="right" interactive={false} cover={cover} />
-        {front.kind === "page" && (
-          <div className="absolute inset-0 rounded-r-lg bg-gradient-to-r from-black/60 to-black/10" style={{ opacity: flip.t }} />
-        )}
+        <LeafLight side="right" board={board} shade={frontShade} sheen={moving} t={flip.t} />
       </div>
-      <div className="absolute inset-0 [backface-visibility:hidden] [transform:rotateY(180deg)]">
+      <div className="absolute inset-0 [backface-visibility:hidden]" style={{ transform: `rotateY(180deg) translateZ(${half}px)` }}>
         <FaceView {...pageProps} face={back} side="left" interactive={false} cover={cover} />
-        {back.kind === "page" && (
-          <div className="absolute inset-0 rounded-l-lg bg-gradient-to-l from-black/60 to-black/10" style={{ opacity: 1 - flip.t }} />
-        )}
+        <LeafLight side="left" board={board} shade={backShade} sheen={moving} t={1 - flip.t} />
       </div>
+      <div className="leaf-edge" data-kind={board ? "board" : "sheet"} style={edgeStyle("right")} />
+      {board && (
+        <>
+          <div className="leaf-edge" data-kind="board" style={edgeStyle("top")} />
+          <div className="leaf-edge" data-kind="board" style={edgeStyle("bottom")} />
+        </>
+      )}
     </div>
   );
 }
 
-/** The lifted sheet darkens the page it is about to cover. */
-function TurnShadow({ flip }: { flip: Flip }) {
-  const lift = Math.sin(Math.PI * flip.t);
+/** Shade and a sliding sheen over one face of the turning sheet. */
+function LeafLight({ side, board, shade, sheen, t }: { side: "left" | "right"; board: boolean; shade: number; sheen: number; t: number }) {
+  // Darker towards the spine, where the sheet is still bent into the binding.
+  const toSpine = side === "right" ? "to left" : "to right";
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[5] grid grid-cols-2 gap-x-7">
-      <div className="bg-gradient-to-l from-black/50 to-transparent" style={{ opacity: flip.t > 0.5 ? lift : 0 }} />
-      <div className="bg-gradient-to-r from-black/50 to-transparent" style={{ opacity: flip.t <= 0.5 ? lift : 0 }} />
+    <div
+      className={`pointer-events-none absolute z-[2] ${board ? PANEL_ROUND[side] : side === "right" ? "rounded-r-md rounded-l-sm" : "rounded-l-md rounded-r-sm"}`}
+      style={{
+        inset: board ? PANEL_INSET[side] : 0,
+        backgroundImage: `linear-gradient(${side === "right" ? 100 : 80}deg, transparent 35%, rgb(255 255 255 / ${(0.14 * sheen).toFixed(3)}) 47%, transparent 59%), linear-gradient(${toSpine}, rgb(0 0 0 / ${(shade * 0.75).toFixed(3)}), rgb(0 0 0 / ${Math.min(0.85, shade * 1.15).toFixed(3)}))`,
+        backgroundSize: "300% 100%, 100% 100%",
+        backgroundPosition: `${(side === "right" ? 1 - t * 2 : t * 2) * 100}% 0, 0 0`,
+      }}
+    />
+  );
+}
+
+/**
+ * The shadow the lifted sheet casts on the page it is moving over: a soft
+ * band just past its free edge (light from above, a little behind), which
+ * widens as the sheet rises, and a faint dimming of the whole page.
+ */
+function TurnShadow({ flip }: { flip: Flip }) {
+  const reach = Math.cos(Math.PI * flip.t); // where the free edge is: 1 = right edge, -1 = left edge
+  const lift = Math.sin(Math.PI * flip.t);
+  const overRight = reach >= 0;
+  const edge = Math.abs(reach) * 100;
+  const band = 4 + lift * 16;
+  const cast = (
+    <div
+      className="absolute inset-y-0"
+      style={{
+        [overRight ? "left" : "right"]: `${Math.max(0, edge - 2)}%`,
+        width: `${band}%`,
+        background: `linear-gradient(${overRight ? "to right" : "to left"}, rgb(0 0 0 / ${(0.55 * lift).toFixed(3)}), transparent)`,
+      }}
+    />
+  );
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[5] grid grid-cols-2" style={{ columnGap: SPINE_HALF_PX * 2 }}>
+      <div className="relative overflow-hidden" style={{ background: `rgb(0 0 0 / ${overRight ? 0 : (0.18 * lift).toFixed(3)})` }}>
+        {!overRight && cast}
+      </div>
+      <div className="relative overflow-hidden" style={{ background: `rgb(0 0 0 / ${overRight ? (0.18 * lift).toFixed(3) : 0})` }}>
+        {overRight && cast}
+      </div>
     </div>
   );
 }
@@ -684,8 +756,8 @@ function PageGhost({ pockets, side }: { pockets: number; side: Side }) {
 // On wide screens a cover reaches past the page to the binder's outer edges
 // (the p-7 padding) and to the middle of the spine.
 const PANEL_INSET: Record<Side, string> = {
-  left: "-28px -14px -28px -28px",
-  right: "-28px -28px -28px -14px",
+  left: "-28px -6px -28px -28px",
+  right: "-28px -28px -28px -6px",
   single: "0",
 };
 const PANEL_ROUND: Record<Side, string> = {
@@ -718,7 +790,7 @@ function CoverPanel({ kind, side, cover, onActivate }: { kind: "front" | "back" 
       )}
       {kind === "back" && <CoverEmblem design={cover.design} className="absolute bottom-[9%] left-1/2 w-[15%] -translate-x-1/2 opacity-80" />}
       {kind !== "lining" && side !== "single" && (
-        <div aria-hidden="true" className={`binder-spine absolute inset-y-0 w-7 ${side === "right" ? "left-0 rounded-l-md" : "right-0 rounded-r-md"}`} />
+        <div aria-hidden="true" className={`binder-spine absolute inset-y-0 w-1.5 ${side === "right" ? "left-0" : "right-0"}`} />
       )}
       {onActivate && (
         <button
@@ -1009,8 +1081,10 @@ function CoverBadges({ badges, onMove }: { badges: PlacedBadge[]; onMove?: (id: 
 // Binder furniture
 // ---------------------------------------------------------------------------
 
-/** Width of the leather spine between the two pages of a spread (gap-x-7). */
-const SPINE_HALF_PX = 14;
+/** Half the width of the fold between the two pages of a spread (gap-x-3). */
+const SPINE_HALF_PX = 6;
+/** From a page to the binder's outer edge on wide screens (the p-7 padding). */
+const PAGE_TO_EDGE_PX = 28;
 
 /**
  * The open binder's leather (styles: .leather in globals.css). Closed at the
@@ -1037,7 +1111,12 @@ function BookCover({
   const clip = clipLeft || clipRight ? `inset(-60px ${clipRight ? "50%" : "-60px"} -60px ${clipLeft ? "50%" : "-60px"})` : undefined;
   return (
     <div data-binder-area="" style={style} className={`relative p-4 sm:p-7 ${single ? "pl-9 sm:pl-11" : ""}`}>
-      <div aria-hidden="true" style={{ backgroundColor: swatch, clipPath: clip }} className="leather binder-open pointer-events-none absolute inset-0 rounded-[22px]">
+      <div
+        aria-hidden="true"
+        data-closed={clipLeft || clipRight ? "" : undefined}
+        style={{ backgroundColor: swatch, clipPath: clip }}
+        className="leather binder-open pointer-events-none absolute inset-0 rounded-[22px]"
+      >
         <div className="leather-stitch" />
       </div>
       {children}
@@ -1050,8 +1129,8 @@ function Spine({ layout }: { layout: "center" | "edge" }) {
   return (
     <div
       aria-hidden="true"
-      className={`binder-spine pointer-events-none absolute w-7 ${
-        layout === "center" ? "-inset-y-4 left-1/2 -translate-x-1/2 sm:-inset-y-7" : "inset-y-0 left-1.5 sm:left-2"
+      className={`binder-spine pointer-events-none absolute ${
+        layout === "center" ? "-inset-y-4 left-1/2 w-3 -translate-x-1/2 sm:-inset-y-7" : "inset-y-0 left-1.5 w-7 sm:left-2"
       }`}
     />
   );

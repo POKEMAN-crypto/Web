@@ -87,16 +87,18 @@ body {
   transition: transform 0.06s linear;
 }
 
-/* Laser etching on a binder cover: lines burned into the leather in a deeper
-   tone of the cover (--etch), with a thin lit lower edge and a dark upper edge,
-   so they read as cut into the surface rather than printed on it. */
+/* Debossed into a binder cover: pressed into the leather in a deeper tone of
+   the cover (--etch). Emblems draw their own light and shade (an SVG filter
+   in cover-emblem.tsx); lettering gets a lit lower lip and a shaded top edge. */
 .cover-etch {
   color: var(--etch);
-  filter: drop-shadow(0 0.75px 0 rgb(255 255 255 / 0.2)) drop-shadow(0 -0.5px 0 rgb(0 0 0 / 0.45));
 }
 .cover-etch-text {
   color: var(--etch);
-  text-shadow: 0 1px 0 rgb(255 255 255 / 0.18), 0 -0.5px 0 rgb(0 0 0 / 0.45);
+  text-shadow:
+    0 1px 0 rgb(255 255 255 / 0.2),
+    0 -1px 0 rgb(0 0 0 / 0.5),
+    0 0 1px rgb(0 0 0 / 0.35);
 }
 
 /* Coloured card sleeve: the coloured back shows as a border around the card,
@@ -274,64 +276,130 @@ body {
   max-width: max(300px, min(600px, calc((100svh - 7.5rem) * 0.8)));
 }
 
-/* Soft leather: the colour comes from background-color; a fine pebbled grain
-   (SVG noise), a gentle sheen and darker padded edges sit on top of it. */
+/* Smooth leather: the colour comes from background-color. On top of it: a
+   satin sheen across the surface, very fine grain, broad and gentle tonal
+   variation (real hides are never one even tone), and a padded board whose
+   rolled edges catch the light along the top and fall into shadow below. */
 .leather {
   background-image:
-    radial-gradient(ellipse 80% 60% at 30% 0%, rgb(255 255 255 / 0.1), transparent 70%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.38' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1.1 -0.15'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0.45 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E"),
-    linear-gradient(160deg, rgb(255 255 255 / 0.04), rgb(0 0 0 / 0.3));
-  background-blend-mode: normal, soft-light, soft-light, normal;
+    linear-gradient(112deg, transparent 18%, rgb(255 255 255 / 0.07) 38%, rgb(255 255 255 / 0.02) 52%, transparent 66%),
+    radial-gradient(ellipse 90% 70% at 25% 0%, rgb(255 255 255 / 0.09), transparent 70%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.5' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0.32 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='600'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006' numOctaves='3' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0.35 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E"),
+    linear-gradient(165deg, rgb(255 255 255 / 0.05), transparent 40%, rgb(0 0 0 / 0.28));
+  background-size: 100% 100%, 100% 100%, 160px 160px, 100% 100%, 100% 100%;
+  background-blend-mode: screen, normal, soft-light, soft-light, normal;
   box-shadow:
-    inset 0 1px 1px rgb(255 255 255 / 0.12),
-    inset 0 0 0 1px rgb(255 255 255 / 0.04),
-    inset 0 -10px 24px rgb(0 0 0 / 0.3),
-    inset 0 10px 24px rgb(255 255 255 / 0.03),
+    /* rolled edge: lit along the top, shaded along the bottom */
+    inset 0 2px 1px -1px rgb(255 255 255 / 0.22),
+    inset 0 -2px 1px -1px rgb(0 0 0 / 0.5),
+    inset 0 0 0 1px rgb(0 0 0 / 0.28),
+    /* padding: the board swells up from its edges */
+    inset 0 0 6px 1px rgb(0 0 0 / 0.35),
+    inset 0 -14px 26px -8px rgb(0 0 0 / 0.32),
+    inset 0 12px 24px -10px rgb(255 255 255 / 0.05),
     0 2px 3px rgb(0 0 0 / 0.4),
     0 30px 60px -20px rgb(0 0 0 / 0.85);
 }
 
+/* Saddle stitching around the cover: each stitch slightly raised, sitting in
+   a pressed channel. */
 .leather-stitch {
   position: absolute;
   inset: 9px;
-  border: 1.5px dashed rgb(255 255 255 / 0.2);
+  border: 1.5px dashed color-mix(in srgb, var(--cover, #333) 45%, white);
   border-radius: 16px;
+  opacity: 0.55;
   pointer-events: none;
+  filter: drop-shadow(0 1px 0 rgb(0 0 0 / 0.55));
 }
 
-/* The rounded spine the pages are bound into: dark folds either side of a lit ridge. */
+/* The fold where the pages meet: a narrow, shaded crease in the leather
+   between the two boards, the pages' shadows falling into it. */
 .binder-spine {
-  background: linear-gradient(
-    90deg,
-    rgb(0 0 0 / 0.6),
-    rgb(0 0 0 / 0.15) 22%,
-    rgb(255 255 255 / 0.13) 44%,
-    rgb(255 255 255 / 0.06) 56%,
-    rgb(0 0 0 / 0.15) 78%,
-    rgb(0 0 0 / 0.6)
-  );
+  background:
+    linear-gradient(
+      90deg,
+      rgb(0 0 0 / 0.75),
+      rgb(0 0 0 / 0.35) 30%,
+      rgb(255 255 255 / 0.08) 50%,
+      rgb(0 0 0 / 0.35) 70%,
+      rgb(0 0 0 / 0.75)
+    ),
+    color-mix(in srgb, var(--cover, #222) 70%, black);
 }
 
-/* Same as .leather, plus the cover's thickness along its front edge
-   (stacked edge lines in a darker cover colour) and its shadow below. */
+/* The open binder's boards: as .leather, plus their thickness showing along
+   the bottom edge (a lit lip, then the board's edge darkening away from the
+   light) and the shadow below. Closed ([data-closed]) the whole binder shows:
+   front board, the edges of the page sleeves, and the back board. */
 .binder-open {
+  --edge: color-mix(in srgb, var(--cover) 62%, black);
   box-shadow:
-    inset 0 1px 1px rgb(255 255 255 / 0.12),
-    inset 0 0 0 1px rgb(255 255 255 / 0.04),
-    inset 0 -10px 24px rgb(0 0 0 / 0.3),
-    inset 0 10px 24px rgb(255 255 255 / 0.03),
-    0 1px 0 color-mix(in srgb, var(--cover) 80%, black),
-    0 2px 0 color-mix(in srgb, var(--cover) 76%, black),
-    0 3px 0 color-mix(in srgb, var(--cover) 72%, black),
-    0 4px 0 color-mix(in srgb, var(--cover) 68%, black),
-    0 5px 0 color-mix(in srgb, var(--cover) 64%, black),
-    0 6px 0 color-mix(in srgb, var(--cover) 60%, black),
-    0 7px 0 color-mix(in srgb, var(--cover) 54%, black),
+    inset 0 2px 1px -1px rgb(255 255 255 / 0.22),
+    inset 0 -2px 1px -1px rgb(0 0 0 / 0.5),
+    inset 0 0 0 1px rgb(0 0 0 / 0.28),
+    inset 0 0 6px 1px rgb(0 0 0 / 0.35),
+    inset 0 -14px 26px -8px rgb(0 0 0 / 0.32),
+    0 1px 0 color-mix(in srgb, var(--cover) 92%, white),
+    0 2px 0 color-mix(in srgb, var(--cover) 82%, black),
+    0 3px 0 color-mix(in srgb, var(--cover) 76%, black),
+    0 4px 0 color-mix(in srgb, var(--cover) 71%, black),
+    0 5px 0 color-mix(in srgb, var(--cover) 66%, black),
+    0 6px 0 color-mix(in srgb, var(--cover) 61%, black),
+    0 7px 0 color-mix(in srgb, var(--cover) 55%, black),
     0 8px 0 color-mix(in srgb, var(--cover) 46%, black),
     0 9px 2px rgb(0 0 0 / 0.55),
     0 16px 20px -4px rgb(0 0 0 / 0.6),
     0 44px 70px -18px rgb(0 0 0 / 0.9);
+}
+.binder-open[data-closed] {
+  box-shadow:
+    inset 0 2px 1px -1px rgb(255 255 255 / 0.22),
+    inset 0 -2px 1px -1px rgb(0 0 0 / 0.5),
+    inset 0 0 0 1px rgb(0 0 0 / 0.28),
+    inset 0 0 6px 1px rgb(0 0 0 / 0.35),
+    inset 0 -14px 26px -8px rgb(0 0 0 / 0.32),
+    /* front board */
+    0 1px 0 color-mix(in srgb, var(--cover) 92%, white),
+    0 2px 0 color-mix(in srgb, var(--cover) 80%, black),
+    0 3px 0 color-mix(in srgb, var(--cover) 72%, black),
+    0 4px 0 color-mix(in srgb, var(--cover) 64%, black),
+    0 5px 0 color-mix(in srgb, var(--cover) 52%, black),
+    /* the page sleeves, set in a little from the boards' edges */
+    0 7px 0 -1px #0b0c0f,
+    0 9px 0 -2px #50555f,
+    0 10px 0 -2px #1d2026,
+    0 11px 0 -2px #484d57,
+    0 12px 0 -2px #1d2026,
+    0 13px 0 -2px #42474f,
+    0 14px 0 -2px #1d2026,
+    0 15px 0 -2px #3b4048,
+    0 15px 0 -1px #0b0c0f,
+    /* back board */
+    0 15px 0 color-mix(in srgb, var(--cover) 70%, black),
+    0 16px 0 color-mix(in srgb, var(--cover) 62%, black),
+    0 17px 0 color-mix(in srgb, var(--cover) 55%, black),
+    0 18px 0 color-mix(in srgb, var(--cover) 46%, black),
+    0 19px 0 color-mix(in srgb, var(--cover) 36%, black),
+    0 20px 2px rgb(0 0 0 / 0.6),
+    0 26px 22px -4px rgb(0 0 0 / 0.6),
+    0 52px 70px -18px rgb(0 0 0 / 0.9);
+}
+
+/* The free edge of a turning board or page sleeve (its thickness, seen as it
+   turns). */
+.leaf-edge {
+  position: absolute;
+  backface-visibility: visible;
+}
+.leaf-edge[data-kind="board"] {
+  background:
+    linear-gradient(90deg, rgb(255 255 255 / 0.18), transparent 30%, transparent 70%, rgb(0 0 0 / 0.35)),
+    color-mix(in srgb, var(--cover) 70%, black);
+}
+.leaf-edge[data-kind="sheet"] {
+  background: linear-gradient(90deg, #5b616c, #2a2e35);
 }
 
 /* Light across an open page: it curves down into the spine (darker, cards
