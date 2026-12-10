@@ -5,7 +5,7 @@ import { parseUsername, type PublicProfile } from "./model";
 
 // Profiles are public (username, display name, bio, country, pictures), so these work for
 // signed-out visitors too. Only these columns are readable by the API roles.
-const PROFILE_FIELDS = "id, username, display_name, bio, country, avatar_path, banner_path, created_at";
+export const PROFILE_FIELDS = "id, username, display_name, bio, country, avatar_path, banner_path, created_at";
 
 /** The signed-in user's profile; null if signed out or no username picked yet. */
 export async function getMyProfile(): Promise<PublicProfile | null> {

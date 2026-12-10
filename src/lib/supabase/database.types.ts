@@ -265,6 +265,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"friendships": {
+                  Row: {
+                    "created_at": string,"requested_by": string,"responded_at": string | null,"status": string,"user_a": string,"user_b": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"requested_by": string,"responded_at"?: string | null,"status"?: string,"user_a": string,"user_b": string
+                  }
+                  Update: {
+                    "created_at"?: string,"requested_by"?: string,"responded_at"?: string | null,"status"?: string,"user_a"?: string,"user_b"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "friendships_requested_by_fkey"
+      columns: ["requested_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "friendships_user_a_fkey"
+      columns: ["user_a"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "friendships_user_b_fkey"
+      columns: ["user_b"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"messages": {
                   Row: {
                     "body": string | null,"conversation_id": string,"created_at": string,"id": string,"kind": string,"sender_id": string,"trade_id": string | null
@@ -294,6 +326,44 @@ isOneToOne: false
       columns: ["trade_id"]
 isOneToOne: false
       referencedRelation: "trades"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"notifications": {
+                  Row: {
+                    "actor_id": string,"binder_id": string | null,"created_at": string,"id": string,"kind": string,"read_at": string | null,"trade_id": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_id": string,"binder_id"?: string | null,"created_at"?: string,"id"?: string,"kind": string,"read_at"?: string | null,"trade_id"?: string | null,"user_id": string
+                  }
+                  Update: {
+                    "actor_id"?: string,"binder_id"?: string | null,"created_at"?: string,"id"?: string,"kind"?: string,"read_at"?: string | null,"trade_id"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notifications_actor_id_fkey"
+      columns: ["actor_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_binder_id_fkey"
+      columns: ["binder_id"]
+isOneToOne: false
+      referencedRelation: "binders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_trade_id_fkey"
+      columns: ["trade_id"]
+isOneToOne: false
+      referencedRelation: "trades"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
       referencedColumns: ["id"]
     }
                   ]
@@ -419,8 +489,17 @@ isOneToOne: false
 "mark_conversation_read":
 { Args: { "p_conversation": string }; Returns: undefined
                            },
+"mark_notifications_read":
+{ Args: { "p_until": string }; Returns: undefined
+                           },
 "move_binder_card":
 { Args: { "p_binder": string,"p_from_page": number,"p_from_slot": number,"p_to_page": number,"p_to_slot": number }; Returns: undefined
+                           },
+"remove_friend":
+{ Args: { "p_user": string }; Returns: undefined
+                           },
+"respond_to_friend_request":
+{ Args: { "p_accept": boolean,"p_user": string }; Returns: undefined
                            },
 "respond_to_trade":
 { Args: { "p_accept": boolean,"p_binder": string,"p_trade": string }; Returns: undefined
@@ -429,6 +508,9 @@ isOneToOne: false
 { Args: { "p_lang"?: string,"p_limit"?: number,"p_offset"?: number,"p_tokens": (string)[] }; Returns: {
               "display_name": string,"has_first_edition": boolean,"has_holo": boolean,"has_normal": boolean,"has_reverse": boolean,"id": string,"image_source": string,"image_url": string,"lang": string,"local_id": string,"name": string,"rarity": string,"score": number,"set_code": string,"set_id": string,"set_name": string
             }[]
+                           },
+"send_friend_request":
+{ Args: { "p_user": string }; Returns: string
                            },
 "send_message":
 { Args: { "p_body": string,"p_recipient": string }; Returns: string

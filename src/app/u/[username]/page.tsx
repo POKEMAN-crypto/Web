@@ -4,11 +4,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BinderTile } from "@/components/binders/binder-tile";
+import { FriendButton } from "@/components/friends/friend-button";
 import { Avatar } from "@/components/profiles/avatar";
 import { Flag } from "@/components/profiles/flag";
 import { ShareButtons } from "@/components/ui/share-buttons";
 import { getCurrentUser } from "@/lib/auth";
 import { listPublicBinders } from "@/lib/binders/queries";
+import { getFriendStates } from "@/lib/friends/queries";
 import { countryName } from "@/lib/profiles/countries";
 import { profileHref, profileImageUrl, profileName } from "@/lib/profiles/model";
 import { getProfileByUsername } from "@/lib/profiles/queries";
@@ -38,6 +40,7 @@ async function ProfileContent({ params }: Pick<Props, "params">) {
   if (!profile) notFound();
   const [user, binders] = await Promise.all([getCurrentUser(), listPublicBinders(profile.id)]);
   const mine = user?.id === profile.id;
+  const friendStates = user && !mine ? await getFriendStates(user.id, [profile.id]) : null;
   const name = profileName(profile);
   const banner = profileImageUrl(profile.banner_path);
   const country = countryName(profile.country);
@@ -58,6 +61,16 @@ async function ProfileContent({ params }: Pick<Props, "params">) {
                 </Link>
               ) : (
                 <>
+                  {friendStates ? (
+                    <FriendButton userId={profile.id} name={name} state={friendStates.get(profile.id) ?? "none"} />
+                  ) : (
+                    <Link
+                      href={`/login?next=${encodeURIComponent(profileHref(profile.username))}`}
+                      className="rounded-lg border border-border px-3 py-2 text-sm hover:bg-surface-2"
+                    >
+                      Add friend
+                    </Link>
+                  )}
                   <Link
                     href={`/messages/${encodeURIComponent(profile.username)}`}
                     className="rounded-lg border border-border px-3 py-2 text-sm hover:bg-surface-2"
