@@ -1,0 +1,41 @@
+# Refreshes card prices from Cardmarket's daily price guide.
+#
+# Times are UTC (GitHub may start scheduled runs a few minutes late):
+#   22:00 = midnight in Bulgaria in winter (01:00 in summer)
+#   01:00, 03:00, 05:00 = later tries, because Cardmarket publishes the new
+#   guide at no fixed time; a run writes nothing when the guide isn't newer.
+#
+# Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SECRET_KEY
+name: Refresh prices
+
+on:
+  schedule:
+    - cron: "0 22 * * *"
+    - cron: "0 1,3,5 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refresh-prices
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # Only the Supabase client is needed; skip install scripts (sharp's binaries etc.).
+      - run: npm ci --omit=dev --ignore-scripts
+      - name: Import the price guide
+        run: node scripts/import-prices.mjs --write
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}

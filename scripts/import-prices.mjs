@@ -2,11 +2,14 @@
 // Loads Cardmarket's public daily price guide into public.card_prices.
 //
 //   node scripts/import-prices.mjs           download + match + report, no database writes
-//   node scripts/import-prices.mjs --write   ...and upsert into Supabase
+//   node scripts/import-prices.mjs --write   ...and upsert into Supabase, if the guide is newer
+//                                             than the saved prices (--force: write anyway)
 //
 // Needs NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY in the environment
 // (e.g. `node --env-file=.env.local scripts/import-prices.mjs --write`).
-// Cardmarket makes the file once a day; running more often changes nothing.
+// Cardmarket makes the file once a day, at no fixed time; the nightly GitHub
+// Actions job (.github/workflows/prices.yml) runs this several times so the
+// new file is picked up soon after it appears.
 
 import { createClient } from "@supabase/supabase-js";
 
@@ -14,6 +17,8 @@ const GUIDE_URL = "https://downloads.s3.cardmarket.com/productCatalog/priceGuide
 const MAX_BYTES = 100 * 1024 * 1024;
 const BATCH = 1000;
 const WRITE = process.argv.includes("--write");
+/** Write even when the saved prices are already from this guide. */
+const FORCE = process.argv.includes("--force");
 
 /** A price in euros, or null for a missing or nonsensical value. */
 function price(value) {
@@ -79,6 +84,13 @@ async function main() {
   console.log(`Our cards point to ${wanted.size} Cardmarket products; ${rows.length} have prices`);
   if (!WRITE) {
     console.log("Dry run: nothing written. Re-run with --write to upsert into Supabase.");
+    return;
+  }
+  // Scheduled runs come several times a night; only a newer guide is written.
+  const latest = await db.from("card_prices").select("guide_date").order("guide_date", { ascending: false }).limit(1).maybeSingle();
+  if (latest.error) throw new Error(`Reading saved prices failed: ${latest.error.message}`);
+  if (!FORCE && latest.data && new Date(latest.data.guide_date) >= new Date(guide.createdAt)) {
+    console.log(`Already up to date (saved prices are from ${new Date(latest.data.guide_date).toISOString()}). Nothing written.`);
     return;
   }
   for (let i = 0; i < rows.length; i += BATCH) {
