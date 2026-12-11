@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { useCallback, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { animateRiffle, pause, picturesReady, riffleTurns, type Riffle } from "./riffle";
 import { animateTurn, poseTurn, type Turn } from "./turn";
 
@@ -31,10 +31,12 @@ const COMMIT_FRACTION = 0.25;
 const COVER_MS = 900;
 const TURN_MS = 700;
 /** While others are still in the air. */
-const FAST_TURN_MS = 480;
+const FAST_TURN_MS = 520;
 /** Pages land this far apart at least. */
-const LAND_GAP_MS = 60;
+const LAND_GAP_MS = 80;
 const MOST_IN_AIR = 6;
+/** How many sheets are kept ready on either side. */
+const READY = 2;
 const TURN_EASING = "cubic-bezier(0.4, 0, 0.6, 0.96)";
 /** Let go of mid-turn, a page carries on without stopping first. */
 const RELEASE_EASING = "cubic-bezier(0.25, 0.6, 0.5, 0.96)";
@@ -93,10 +95,12 @@ export function usePageFlip(
   }, []);
   const inAir = useCallback(() => turnsRef.current.filter((t) => !t.landed), []);
   const leafOf = useCallback((a: number) => turnLayer.current?.querySelector<HTMLElement>(`[data-leaf="${a}"]`) ?? null, []);
-  /** The unit that's open, and the one that will be once everything in the air has landed. */
+  /** The unit turned to so far, and the one the still pages show: they follow once nothing's in the air. */
   const unitRef = useRef(current);
+  const openRef = useRef(current);
   useLayoutEffect(() => {
     unitRef.current = current;
+    openRef.current = current;
   }, [current]);
   const headed = useCallback(() => {
     const last = inAir().findLast((t) => t.goal !== null);
@@ -126,14 +130,18 @@ export function usePageFlip(
       if (gone.current) return;
       const landing = leafOf(turn.a);
       if (landing) poseTurn(landing, turn.goal);
-      setTurns(turnsRef.current.map((other) => (other.id === turn.id ? { ...other, landed: true } : other)));
-      if (turn.goal !== turn.from) {
-        unitRef.current = turn.a + turn.goal;
-        onCommitRef.current(unitRef.current);
+      if (turn.goal !== turn.from) unitRef.current = turn.a + turn.goal;
+      const all = turnsRef.current.map((other) => (other.id === turn.id ? { ...other, landed: true } : other));
+      if (all.some((other) => !other.landed)) {
+        // The pages keep coming: leave the rest for when they stop.
+        setTurns(all.filter((other) => !other.landed || Math.abs(other.a - turn.a) <= READY));
+        return;
       }
+      setTurns(all);
+      if (unitRef.current !== openRef.current) onCommitRef.current(unitRef.current);
       // The still pages underneath get a moment to draw.
-      await pause(100);
-      if (!gone.current) setTurns(turnsRef.current.filter((other) => other.id !== turn.id));
+      await pause(120);
+      if (!gone.current && turnsRef.current.every((other) => other.landed)) setTurns([]);
     },
     [leafOf, setTurns],
   );
@@ -200,8 +208,11 @@ export function usePageFlip(
     [setFlip],
   );
 
-  const canNext = current < count - 1;
-  const canPrev = current > 0;
+  // Where the turns so far lead.
+  const lastTurn = turns.findLast((t) => t.goal !== null);
+  const head = lastTurn ? lastTurn.a + lastTurn.goal! : current;
+  const canNext = head < count - 1;
+  const canPrev = head > 0;
 
   /** Turns one page; once those turning the other way have landed, if there are any. */
   const step = useCallback(
@@ -322,13 +333,14 @@ export function usePageFlip(
   }, [riffleKey]);
 
   const runQueued = useEffectEvent(() => {
+    // What still can't be done queues itself again.
     const wish = queued.current;
     queued.current = null;
     if (wish === "next" || wish === "prev") step(wish);
     else if (wish) seek(wish.target, wish.onArrive);
   });
   useEffect(() => {
-    if (!turns.some((t) => !t.landed)) runQueued();
+    runQueued();
   }, [turns]);
 
   /** Lets go of what the pointer was turning. */
@@ -437,14 +449,20 @@ export function usePageFlip(
     },
   };
 
-  // The sheets to have: those turning and the ones to either side, ready.
+  // The sheets to have: those turning and, when there's time to draw them, some to either side.
   const air = turns.filter((t) => !t.landed);
-  const last = air.findLast((t) => t.goal !== null);
-  const head = last ? last.a + last.goal! : current;
-  const sheets = [...new Set([...turns.map((t) => t.a), ...(ready ? [head - 1, head] : [])])]
+  const readyAt = useDeferredValue(ready ? head : null);
+  const around = readyAt === null ? [] : Array.from({ length: READY * 2 + 1 }, (_, i) => readyAt - READY + i);
+  const sheets = [...new Set([...turns.map((t) => t.a), ...around])]
     .filter((a) => a >= 0 && a < count - 1 && !isCover(a))
     .sort((a, b) => a - b)
-    .map((a) => ({ a, at: turns.find((t) => t.a === a)?.from ?? (a >= current ? (0 as const) : (1 as const)) }));
+    .flatMap((a) => {
+      const turn = turns.find((t) => t.a === a);
+      if (turn) return [{ a, at: turn.from }];
+      // Turned already, and gone.
+      if (a >= Math.min(head, current) && a < Math.max(head, current)) return [];
+      return [{ a, at: a >= current ? (0 as const) : (1 as const) }];
+    });
 
   return {
     flip,

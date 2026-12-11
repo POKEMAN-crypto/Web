@@ -3,6 +3,7 @@
 import {
   memo,
   useCallback,
+  useDeferredValue,
   useEffect,
   useMemo,
   useOptimistic,
@@ -42,7 +43,7 @@ import { FillMasterSet } from "./fill-master-set";
 import { leafTransform, type Riffle } from "./riffle";
 import { SlotEditor, type PocketRef } from "./slot-editor";
 import { CardDragContext, samePocket, useCardDrag, useCardDragContext, type CardDragState } from "./use-card-drag";
-import { STRIPS, leafPose } from "./turn";
+import { leafPose } from "./turn";
 import { usePageFlip, type Flip } from "./use-page-flip";
 
 type SlotMap = ReadonlyMap<string, FilledSlot>;
@@ -88,7 +89,7 @@ const NO_PRICES: CardPrice[] = [];
 /**
  * The open binder. Wide screens show a two-page spread that turns around the
  * spine; narrow screens show one page that turns from its left edge. Both are
- * rendered and CSS shows one, so the server HTML matches every screen size.
+ * in the server's HTML and CSS shows one; the other goes once the screen's size is known.
  */
 export function BinderBook({
   binderId,
@@ -276,6 +277,7 @@ export function BinderBook({
 
   const { api: dragApi, floatRef, swingRef, isDragging } = useCardDrag({ onDrop: move, onRemove: remove, onEdge: turnFromEdge });
 
+  const wide = useWide();
   const shared = { pockets, pageCount, cover, slots: bySlot, targets: targetMap, locked, found, onOpen: openPocket, editable, isDragging, registerControls };
 
   return (
@@ -317,10 +319,10 @@ export function BinderBook({
       )}
       <div ref={bookRef} className="scroll-my-20">
         <div className="hidden lg:block">
-          <SpreadBook {...shared} position={position} onPosition={goTo} />
+          {wide !== false && <SpreadBook {...shared} position={position} onPosition={goTo} />}
         </div>
         <div className="lg:hidden">
-          <SingleBook {...shared} position={position} onPosition={goTo} />
+          {wide !== true && <SingleBook {...shared} position={position} onPosition={goTo} />}
         </div>
       </div>
       <p className="mt-3 text-center text-xs text-muted">
@@ -538,8 +540,13 @@ function SpreadBook({ pockets, pageCount, cover, slots, targets, locked, found, 
   const turning = riffle?.phase === "turning" ? riffle : null;
   const low = flip ? flip.a : (air?.low ?? null);
   const high = flip ? flip.a : (air?.high ?? null);
-  const leftNo = low !== null ? low * 2 - 1 : (turning ? Math.min(turning.from, turning.to) : current) * 2 - 1;
-  const rightNo = high !== null ? (high + 1) * 2 : (turning ? Math.max(turning.from, turning.to) : current) * 2;
+  const leftUnit = low ?? (turning ? Math.min(turning.from, turning.to) : current);
+  const rightUnit = high !== null ? high + 1 : turning ? Math.max(turning.from, turning.to) : current;
+  // Sheets cover the still pages while turning, so those can wait for a quiet moment.
+  const laterLeft = useDeferredValue(leftUnit);
+  const laterRight = useDeferredValue(rightUnit);
+  const leftNo = (pagesTurning ? laterLeft : leftUnit) * 2 - 1;
+  const rightNo = (pagesTurning ? laterRight : rightUnit) * 2;
   const still = !flip && riffle?.phase !== "turning";
 
   // Closed at either end, only the cover's half of the binder is there; it sits
@@ -548,11 +555,11 @@ function SpreadBook({ pockets, pageCount, cover, slots, targets, locked, found, 
   const closedBack = flip ? flip.a === last - 1 : current === last;
   const shift = flip ? (flip.a === 0 ? -(1 - flip.t) : flip.a === last - 1 ? flip.t : 0) : current === 0 ? -1 : current === last ? 1 : 0;
 
-  const shown = pagesOn([face(current * 2 - 1), face(current * 2)]);
+  const shown = pagesOn([face(head * 2 - 1), face(head * 2)]);
   const label =
-    current === 0
+    head === 0
       ? "Front cover"
-      : current === last
+      : head === last
         ? "Back cover"
         : shown.length === 2
           ? `Pages ${shown[0] + 1}–${shown[1] + 1} of ${pageCount}`
@@ -584,13 +591,6 @@ function SpreadBook({ pockets, pageCount, cover, slots, targets, locked, found, 
                 riffle={riffle}
                 sheets={riffle.turns.map((n) => ({ front: face(n * 2), back: face(n * 2 + 1) }))}
                 cover={cover}
-              />
-            )}
-            {still && (
-              <Preload
-                {...pageProps}
-                pages={pagesOn([-4, -3, -2, 1, 2, 3, 4].map((n) => face(head * 2 + n)))}
-                columns={2}
               />
             )}
           </div>
@@ -680,9 +680,8 @@ function TurnSheets({
 }
 
 /**
- * A sheet to turn by hand, between units a and a + 1: strips hinged to each
- * other, so that it bends. Moved by poseTurn and animateTurn. Memoised: it
- * takes a page per strip and side.
+ * A sheet to turn by hand, between units a and a + 1. Moved by poseTurn and
+ * animateTurn. Memoised, so that turning one leaves the others alone.
  */
 const TurnSheet = memo(function TurnSheet({
   a,
@@ -694,35 +693,6 @@ const TurnSheet = memo(function TurnSheet({
   const spread = layout === "spread";
   const front = spread ? spreadFace(a * 2, pageProps.pageCount) : singleFace(a, pageProps.pageCount);
   const back = spread ? spreadFace(a * 2 + 1, pageProps.pageCount) : null;
-  // On narrow screens covers turn as well, and those don't bend.
-  const strips = front.kind === "page" ? STRIPS : 1;
-  /** A face's slice of the page it's on; slices overlap a hair, so no gaps show. */
-  const slice = (n: number): CSSProperties => ({
-    left: `${-n * 100}%`,
-    width: `${strips * 100}%`,
-    clipPath: `inset(0 calc(${((strips - 1 - n) * 100) / strips}% - 0.6px) 0 calc(${(n * 100) / strips}% - 0.6px))`,
-  });
-  const strip = (k: number): ReactNode => (
-    <div
-      data-joint={k > 0 ? "" : undefined}
-      className="absolute inset-y-0 origin-left [transform-style:preserve-3d]"
-      style={k > 0 ? { left: "100%", width: "100%" } : { left: 0, width: `${100 / strips}%` }}
-    >
-      <div className="absolute inset-0 [backface-visibility:hidden]">
-        <div className="absolute inset-y-0" style={slice(k)}>
-          <FaceView {...pageProps} face={front} side={back ? "right" : "single"} interactive={false} cover={cover} />
-          <div data-shade={k} className="absolute inset-0 z-[2] bg-black opacity-0" />
-        </div>
-      </div>
-      <div className="absolute inset-0 [backface-visibility:hidden] [transform:rotateY(180deg)]">
-        <div className="absolute inset-y-0 rounded-lg bg-[#121419]" style={slice(strips - 1 - k)}>
-          {back && <FaceView {...pageProps} face={back} side="left" interactive={false} cover={cover} />}
-          <div data-shade={k} className="absolute inset-0 z-[2] bg-black opacity-0" />
-        </div>
-      </div>
-      {k + 1 < strips && strip(k + 1)}
-    </div>
-  );
   return (
     <div
       data-leaf={a}
@@ -733,7 +703,14 @@ const TurnSheet = memo(function TurnSheet({
         ...(spread ? { width: `calc(50% - ${SPINE_HALF_PX}px)`, transformOrigin: `-${SPINE_HALF_PX}px 50%` } : { width: "100%", transformOrigin: "0 50%" }),
       }}
     >
-      {strip(0)}
+      <div className="absolute inset-0 [backface-visibility:hidden]">
+        <FaceView {...pageProps} face={front} side={spread ? "right" : "single"} interactive={false} cover={cover} />
+        <div data-shade="" className="absolute inset-0 z-[2] rounded-md bg-black opacity-0" />
+      </div>
+      <div className="absolute inset-0 rounded-lg bg-[#121419] [backface-visibility:hidden] [transform:rotateY(180deg)]">
+        {back && <FaceView {...pageProps} face={back} side="left" interactive={false} cover={cover} />}
+        <div data-shade="" className="absolute inset-0 z-[2] rounded-md bg-black opacity-0" />
+      </div>
     </div>
   );
 });
@@ -870,8 +847,11 @@ function SingleBook({ pockets, pageCount, cover, slots, targets, locked, found, 
   const turning = riffle?.phase === "turning" ? riffle : null;
   const high = flip ? flip.a : (air?.high ?? null);
   const still = !flip && riffle?.phase !== "turning";
-  const under = singleFace(high !== null ? high + 1 : turning ? Math.max(turning.from, turning.to) : unit, pageCount);
-  const label = positionLabel(position, pageCount);
+  const underUnit = high !== null ? high + 1 : turning ? Math.max(turning.from, turning.to) : unit;
+  // Sheets cover the still page while turning, so it can wait for a quiet moment.
+  const later = useDeferredValue(underUnit);
+  const under = singleFace(pagesTurning ? later : underUnit, pageCount);
+  const label = positionLabel(head - 1, pageCount);
 
   return (
     <div className="space-y-4">
@@ -909,7 +889,6 @@ function SingleBook({ pockets, pageCount, cover, slots, targets, locked, found, 
             {riffle && (
               <RiffleSheets {...pageProps} ref={riffleLayer} riffle={riffle} sheets={riffle.turns.map((n) => ({ front: singleFace(n, pageCount), back: null }))} cover={cover} />
             )}
-            {still && <Preload {...pageProps} pages={pagesOn([-2, -1, 1, 2].map((n) => singleFace(head + n, pageCount)))} columns={1} />}
           </div>
           <Spine layout="edge" />
         </BookCover>
@@ -1355,21 +1334,6 @@ function PageStack({ side, pagesHidden }: { side: "left" | "right"; pagesHidden:
       className="pointer-events-none absolute inset-y-1 bg-[repeating-linear-gradient(90deg,#4a505c_0_1px,#16181d_1px_2px)] shadow-[0_2px_3px_rgba(0,0,0,0.5)]"
       style={side === "left" ? { width: px, left: -px, borderRadius: "6px 0 0 6px" } : { width: px, right: -px, borderRadius: "0 6px 6px 0" }}
     />
-  );
-}
-
-/** Neighbouring pages rendered invisibly so their images are loaded before a turn. */
-function Preload({ pages, columns, ...pageProps }: PageCommon & { pages: number[]; columns: 1 | 2 }) {
-  return (
-    <div aria-hidden="true" inert className="pointer-events-none absolute inset-0 -z-10 overflow-hidden opacity-0">
-      {pages
-        .filter((p) => p >= 0 && p < pageProps.pageCount)
-        .map((p) => (
-          <div key={p} className={`absolute inset-y-0 left-0 ${columns === 2 ? "w-1/2" : "w-full"}`}>
-            <BinderPage {...pageProps} index={p} side="single" interactive={false} />
-          </div>
-        ))}
-    </div>
   );
 }
 

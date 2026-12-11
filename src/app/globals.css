@@ -234,14 +234,21 @@ body {
   background-position: 0 0, var(--mx) var(--my);
 }
 
-/* Cards sitting in binder pockets: a faint, still foil and a small shadow. */
+/* Cards sitting in binder pockets: a faint, still foil and a small shadow.
+   Nothing in 3D, or every card would be a layer of its own to move with a
+   turning page. */
+.holo-card[data-static] {
+  perspective: none;
+}
 .holo-card[data-static] .holo-card__inner {
+  transform: none;
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.5);
   transition: none;
 }
 
 .holo-card[data-static] .holo-card__foil {
   animation: none;
+  transition: none;
   opacity: 0.1;
 }
 
