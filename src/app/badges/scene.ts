@@ -39,6 +39,8 @@ export interface SceneBadge {
 interface Events {
   /** A badge was picked up, or (null) put back. */
   onInspect: (id: string | null) => void;
+  /** Another box was swiped to. */
+  onBox: (index: number) => void;
 }
 
 /** Places in the box. */
@@ -54,6 +56,8 @@ const VELVETY: Material = { color: [0.21, 0.004, 0.014], metal: 0, rough: 0.95, 
 const TABLE: Material = { color: [0.012, 0.006, 0.008], metal: 0, rough: 0.55, kind: FLOOR };
 
 interface Placed extends SceneBadge {
+  /** Which box it lies in, and where there. */
+  box: number;
   home: Vec3;
   /** How far it's up to be looked at, 0 to 1. */
   up: number;
@@ -86,6 +90,16 @@ export class BadgeScene {
   private eye: Vec3 = [0, 10, 10];
   private basis: Basis = basisOf([0, -1, -1]);
   private distance = 20;
+
+  // Full boxes are put aside for new ones: they stand in a row, far enough
+  // apart that only one is in view.
+  private boxes = 1;
+  private current = 0;
+  /** The box in the middle; between two while they slide. */
+  private slide = 0;
+  private apart = 20;
+  private swipe: { x: number; from: number; at: number; speed: number; time: number } | null = null;
+  private wheeled = 0;
   private target: Vec3 = [0, 0, 0];
 
   private opened = 0;
@@ -144,7 +158,16 @@ export class BadgeScene {
       this.wake();
     });
     on("wheel", (e) => {
-      if (!this.inspecting || e.ctrlKey) return;
+      if (e.ctrlKey) return;
+      if (!this.inspecting) {
+        // Sideways on a trackpad: the next box.
+        if (this.boxes < 2 || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+        e.preventDefault();
+        if (Math.abs(e.deltaX) < 12 || e.timeStamp - this.wheeled < 700) return;
+        this.wheeled = e.timeStamp;
+        this.settle(this.current + Math.sign(e.deltaX));
+        return;
+      }
       e.preventDefault();
       this.zoom = clamp(this.zoom * Math.exp(-e.deltaY * 0.001), 0.7, 1.7);
       this.wake();
@@ -162,19 +185,45 @@ export class BadgeScene {
     this.renderer.stop();
   }
 
-  /** The badges lying in the box (at most PLACES). */
-  show(list: SceneBadge[]) {
+  /** The badges, PLACES to a box; boxes beyond them are empty. */
+  show(list: SceneBadge[], boxes: number) {
     this.list = list;
+    this.boxes = Math.max(1, boxes);
+    this.current = clamp(this.current, 0, this.boxes - 1);
     this.place();
-    for (const { set } of list.slice(0, PLACES)) {
-      if (!set) continue;
+    this.prepare();
+    this.wake();
+  }
+
+  /** Slides to another box. */
+  turnTo(box: number) {
+    const to = clamp(box, 0, this.boxes - 1);
+    if (to === this.current) return;
+    this.current = to;
+    this.swipe = null;
+    this.hover(null);
+    this.prepare();
+    this.wake();
+  }
+
+  /** After a swipe: on to a box, or back to where it was. */
+  private settle(box: number) {
+    const before = this.current;
+    this.turnTo(box);
+    if (this.current !== before) this.events.onBox(this.current);
+    this.wake();
+  }
+
+  /** Makes the badges of the box in view, and of its neighbours. */
+  private prepare() {
+    for (const { set, box } of this.badges) {
+      if (!set || Math.abs(box - this.current) > 1) continue;
       this.medals.prepare(set).then(
         (news) => news && this.wake(),
         // It stays a plain star.
         () => {},
       );
     }
-    this.wake();
   }
 
   inspect(id: string | null) {
@@ -233,10 +282,11 @@ export class BadgeScene {
 
   /** The badge under a point. */
   private hit(at: { x: number; y: number }): string | null {
-    if (this.opened < 0.8) return null;
+    if (this.opened < 0.8 || this.swipe || Math.abs(this.slide - this.current) > 0.05) return null;
     const ray = this.ray(at);
     let best: { id: string; far: number } | null = null;
     for (const b of this.badges) {
+      if (b.box !== this.current) continue;
       const to = sub(b.home, this.eye);
       const far = dot(to, ray);
       const off = Math.sqrt(Math.max(0, dot(to, to) - far * far));
@@ -267,10 +317,32 @@ export class BadgeScene {
   private onMove(e: PointerEvent) {
     const at = this.spot(e);
     this.pointer = at;
+    // Let go outside the box.
+    if (e.buttons === 0 && this.press.delete(e.pointerId)) this.pressed = this.swipe = null;
     const before = this.press.get(e.pointerId);
     if (before) this.press.set(e.pointerId, at);
     if (this.pressed && Math.hypot(at.x - this.pressed.x, at.y - this.pressed.y) > 6) this.pressed.moved = true;
-    if (!this.inspecting) {
+    if (!this.inspecting && this.boxes > 1 && before && this.pressed?.moved && this.press.size === 1) {
+      const dx = at.x - this.pressed.x;
+      if (!this.swipe && Math.abs(dx) > Math.abs(at.y - this.pressed.y)) {
+        this.swipe = { x: at.x, from: this.slide, at: at.x, speed: 0, time: e.timeStamp };
+        this.canvas.setPointerCapture(e.pointerId);
+        this.canvas.style.cursor = "grabbing";
+        this.hover(null);
+      }
+    }
+    if (this.swipe) {
+      const swipe = this.swipe;
+      const room = Math.max(260, this.width * 0.7);
+      const to = swipe.from - (at.x - swipe.x) / room;
+      // Stiff past the first and last.
+      const in_ = clamp(to, 0, this.boxes - 1);
+      this.slide = in_ + (to - in_) * 0.25;
+      const ms = Math.max(1, e.timeStamp - swipe.time);
+      swipe.speed = mix(swipe.speed, (swipe.at - at.x) / ms, 0.6);
+      swipe.at = at.x;
+      swipe.time = e.timeStamp;
+    } else if (!this.inspecting) {
       this.hover(e.pointerType === "mouse" ? this.hit(at) : null);
     } else if (before && this.pressed) {
       if (this.press.size >= 2) {
@@ -301,6 +373,16 @@ export class BadgeScene {
     }
     const pressed = this.pressed;
     this.pressed = null;
+    const swipe = this.swipe;
+    if (swipe) {
+      this.swipe = null;
+      this.canvas.style.cursor = "";
+      const moved = this.slide - swipe.from;
+      const flicked = e.timeStamp - swipe.time < 80 && Math.abs(swipe.speed) > 0.35 && swipe.speed * moved > 0 && Math.abs(moved) > 0.04;
+      const on = kept && (flicked || Math.abs(moved) > 0.22);
+      this.settle(on ? this.current + Math.sign(moved) : this.current);
+      return;
+    }
     if (this.inspecting) this.canvas.style.cursor = "grab";
     if (!kept || !held || !pressed || pressed.moved) return;
     const at = this.spot(e);
@@ -341,7 +423,14 @@ export class BadgeScene {
 
   private place() {
     const homes = this.model?.homes ?? [];
-    this.badges = this.list.slice(0, homes.length).map((b, i) => ({ up: 0, hover: 0, ...this.badges.find((old) => old.id === b.id), ...b, home: homes[i] }));
+    this.badges = (homes.length ? this.list : []).map((b, i) => ({
+      up: 0,
+      hover: 0,
+      ...this.badges.find((old) => old.id === b.id),
+      ...b,
+      box: Math.floor(i / homes.length),
+      home: homes[i % homes.length],
+    }));
     if (this.inspecting && !this.badges.some((b) => b.id === this.inspecting)) this.inspect(null);
   }
 
@@ -370,7 +459,14 @@ export class BadgeScene {
       this.distance = Math.max(top, bottom, side) * 1.05;
       this.target = add(this.target, mul(up, (top - bottom) * FIELD * 0.4));
     }
+    // A box this far along is out of view.
+    this.apart = this.model.width / 2 + 1.5 + Math.max(...points.map((p) => (dot(sub(p, this.target), forward) + this.distance) * FIELD * aspect));
     this.aim();
+  }
+
+  /** How far along a box stands from the middle. */
+  private along(box: number) {
+    return (box - this.slide) * this.apart;
   }
 
   private aim() {
@@ -410,6 +506,8 @@ export class BadgeScene {
       busy = true;
       if (time > this.openAt) this.opened = Math.min(1, this.opened + dt / 2.1);
     }
+
+    if (!this.swipe) this.slide = ease(this.slide, this.current, 6.5, 0.0005);
 
     this.lean = ease(this.lean, this.pointer && !this.inspecting && !this.calm ? (this.pointer.x / this.width) * 2 - 1 : 0, 4);
     this.aim();
@@ -459,19 +557,27 @@ export class BadgeScene {
   private render() {
     const { model, box, lid, plaque } = this;
     if (!model || !box || !lid || !plaque) return;
-    const still = compose([0, 0, 0]);
-    const swing = this.opened < 0.5 ? 4 * this.opened ** 3 : 1 - (-2 * this.opened + 2) ** 3 / 2;
-    const lidAt = compose([0, BOX_HEIGHT, -model.depth / 2], rotation(X, LID_OPEN * swing));
     const inspected = this.badges.find((b) => b.id === this.inspecting);
     const veil = smooth(0, 1, Math.max(0, ...this.badges.map((b) => b.up))) * 0.8;
 
     const draws: Draw[] = [{ mesh: this.table, material: TABLE, at: compose([0, -0.34, 0], rotation(X, -Math.PI / 2)) }];
-    for (const [meshes, at] of [[box, still], [lid, lidAt]] as const) {
-      draws.push({ mesh: meshes.wood, material: WOODEN, at }, { mesh: meshes.gold, material: BRASS, at }, { mesh: meshes.velvet, material: VELVETY, at });
+    for (let i = 0; i < this.boxes; i++) {
+      const off = Math.abs(i - this.slide);
+      if (off > 0.999) continue;
+      const x = this.along(i);
+      // Boxes shut as they leave and open as they arrive.
+      const open = this.calm ? this.opened : this.opened * (1 - smooth(0.12, 0.75, off));
+      const swing = open < 0.5 ? 4 * open ** 3 : 1 - (-2 * open + 2) ** 3 / 2;
+      const boxAt = compose([x, 0, 0]);
+      const lidAt = compose([x, BOX_HEIGHT, -model.depth / 2], rotation(X, LID_OPEN * swing));
+      for (const [meshes, at] of [[box, boxAt], [lid, lidAt]] as const) {
+        draws.push({ mesh: meshes.wood, material: WOODEN, at }, { mesh: meshes.gold, material: BRASS, at }, { mesh: meshes.velvet, material: VELVETY, at });
+      }
+      draws.push({ mesh: plaque, material: this.plaqueMaterial, at: boxAt });
     }
-    draws.push({ mesh: plaque, material: this.plaqueMaterial, at: still });
     const held: Draw[] = [];
     for (const b of this.badges) {
+      if (b.up === 0 && Math.abs(b.box - this.slide) > 0.999) continue;
       (b.up > 0 ? held : draws).push(...this.medals.parts(b.set, this.badgeAt(b), this.engraved));
     }
 
@@ -488,7 +594,7 @@ export class BadgeScene {
 
   private badgeAt(b: Placed): Mat4 {
     const flat = rotation(X, -Math.PI / 2 + 0.3 + b.hover * 0.15);
-    const rest: Vec3 = add(b.home, [0, 0.16 + b.hover * 0.45, b.hover * 0.1]);
+    const rest: Vec3 = add(b.home, [this.along(b.box), 0.16 + b.hover * 0.45, b.hover * 0.1]);
     if (b.up === 0) return compose(rest, flat, BADGE_SIZE);
     const t = smooth(0, 1, b.up);
     const { forward, up } = this.basis;

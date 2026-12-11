@@ -6,13 +6,13 @@ import { MetalBadge } from "@/components/badges/metal-badge";
 import type { EarnedBadge } from "@/lib/badges/model";
 import type { BadgeScene } from "./scene";
 
-const PER_TRAY = 12;
+const PER_BOX = 12;
 
 const when = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 /**
  * The Badge Box: opens by itself; each badge can be picked up, turned around
- * and put back. `owner` is whose it is, if not the viewer's; `start` a badge
+ * and put back. Once a box is full, its owner gets a new empty one to swipe to. `owner` is whose it is, if not the viewer's; `start` a badge
  * to pick up at once.
  */
 export function BadgeBox({ badges, owner, start }: { badges: EarnedBadge[]; owner?: string; start?: string }) {
@@ -21,16 +21,22 @@ export function BadgeBox({ badges, owner, start }: { badges: EarnedBadge[]; owne
   const putBack = useRef<HTMLButtonElement>(null);
   const from = useRef<HTMLElement | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
-  const [tray, setTray] = useState(0);
+  const [chosen, setBox] = useState(0);
   const [held, setHeld] = useState<string | null>(null);
 
-  const trays = Math.max(1, Math.ceil(badges.length / PER_TRAY));
-  const shown = badges.slice(tray * PER_TRAY, (tray + 1) * PER_TRAY);
+  const full = Math.floor(badges.length / PER_BOX);
+  // Visitors don't see the empty one.
+  const boxes = Math.max(1, owner ? Math.ceil(badges.length / PER_BOX) : full + 1);
+  const box = Math.min(chosen, boxes - 1);
+  const isEmpty = badges.length <= box * PER_BOX;
   const badge = badges.find((b) => b.id === held) ?? null;
   const index = badge ? badges.indexOf(badge) : -1;
 
   const fill = useEffectEvent(() =>
-    scene.current?.show(shown.map((b) => ({ id: b.id, set: b.set, engraving: [b.name.toUpperCase(), ...(b.set ? [b.set.name] : []), when(b.earnedAt)] }))),
+    scene.current?.show(
+      badges.map((b) => ({ id: b.id, set: b.set, engraving: [b.name.toUpperCase(), ...(b.set ? [b.set.name] : []), when(b.earnedAt)] })),
+      boxes,
+    ),
   );
 
   const pickFirst = useEffectEvent(() => {
@@ -61,7 +67,7 @@ export function BadgeBox({ badges, owner, start }: { badges: EarnedBadge[]; owne
     import("./scene")
       .then(({ BadgeScene }) => {
         if (gone) return;
-        scene.current = new BadgeScene(canvas, { onInspect: setHeld });
+        scene.current = new BadgeScene(canvas, { onInspect: setHeld, onBox: setBox });
         fill();
         setState("ready");
         // Once the lid is up.
@@ -77,7 +83,9 @@ export function BadgeBox({ badges, owner, start }: { badges: EarnedBadge[]; owne
     };
   }, []);
 
-  useEffect(() => fill(), [tray, badges]);
+  useEffect(() => fill(), [badges, boxes]);
+
+  useEffect(() => scene.current?.turnTo(box), [box, state]);
 
   useEffect(() => {
     scene.current?.inspect(held);
@@ -92,13 +100,19 @@ export function BadgeBox({ badges, owner, start }: { badges: EarnedBadge[]; owne
 
   function pick(id: string) {
     const at = badges.findIndex((b) => b.id === id);
-    setTray(Math.floor(at / PER_TRAY));
+    setBox(Math.floor(at / PER_BOX));
     setHeld(id);
     stage.current?.scrollIntoView({ block: "nearest" });
   }
 
   function onKeyDown(e: KeyboardEvent) {
-    if (!held) return;
+    if (!held) {
+      const to = box + (e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0);
+      if (to === box || to < 0 || to >= boxes) return;
+      e.preventDefault();
+      setBox(to);
+      return;
+    }
     if (e.key === "Escape") setHeld(null);
     else if (e.key === "ArrowLeft") scene.current?.nudge(-0.25, 0);
     else if (e.key === "ArrowRight") scene.current?.nudge(0.25, 0);
@@ -121,15 +135,15 @@ export function BadgeBox({ badges, owner, start }: { badges: EarnedBadge[]; owne
           <p className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-muted">Your browser can&apos;t show the box in 3D. Your badges are listed below.</p>
         )}
 
-        {trays > 1 && !badge && (
-          <div className="absolute right-4 top-4 flex items-center gap-2">
-            <button type="button" aria-label="Previous tray" disabled={tray === 0} onClick={() => setTray(tray - 1)} className={`${round} disabled:opacity-40`}>
+        {boxes > 1 && state === "ready" && !badge && (
+          <div className="absolute right-3 top-3 flex items-center gap-2 sm:right-4 sm:top-4">
+            <button type="button" aria-label="Previous box" disabled={box === 0} onClick={() => setBox(box - 1)} className={`${round} disabled:opacity-40`}>
               ‹
             </button>
-            <span className="rounded-full bg-black/60 px-3 py-1.5 text-sm">
-              Tray {tray + 1} of {trays}
+            <span role="status" className="rounded-full bg-black/60 px-3 py-1.5 text-sm">
+              Box {box + 1} of {boxes}
             </span>
-            <button type="button" aria-label="Next tray" disabled={tray === trays - 1} onClick={() => setTray(tray + 1)} className={`${round} disabled:opacity-40`}>
+            <button type="button" aria-label="Next box" disabled={box === boxes - 1} onClick={() => setBox(box + 1)} className={`${round} disabled:opacity-40`}>
               ›
             </button>
           </div>
@@ -172,6 +186,8 @@ export function BadgeBox({ badges, owner, start }: { badges: EarnedBadge[]; owne
           </div>
         </div>
       </div>
+
+      {boxes > 1 && isEmpty && <p className="text-center text-sm text-[#f3d692]">A new box, ready for your next badge.</p>}
 
       {badges.length > 0 ? (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
