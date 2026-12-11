@@ -11,6 +11,7 @@ import {
   useTransition,
   type CSSProperties,
   type ReactNode,
+  type Ref,
 } from "react";
 import { createPortal } from "react-dom";
 import { CardImage } from "@/components/cards/card-image";
@@ -37,6 +38,7 @@ import {
 import { BinderSearch } from "./binder-search";
 import { CardInspector } from "./card-inspector";
 import { FillMasterSet } from "./fill-master-set";
+import { leafTransform, type Riffle } from "./riffle";
 import { SlotEditor, type PocketRef } from "./slot-editor";
 import { CardDragContext, samePocket, useCardDrag, useCardDragContext, type CardDragState } from "./use-card-drag";
 import { usePageFlip, type Flip } from "./use-page-flip";
@@ -508,7 +510,7 @@ function SpreadBook({ pockets, pageCount, cover, slots, targets, locked, found, 
   const last = spreads - 1;
   const current = spreadOf(position, pageCount);
   const commit = useCallback((spread: number) => onPosition(positionOfSpread(spread, pageCount)), [onPosition, pageCount]);
-  const { flip, next, prev, seek, seeking, canNext, canPrev, handlers } = usePageFlip(spreads, current, commit, isDragging);
+  const { flip, next, prev, seek, riffle, riffleLayer, canNext, canPrev, handlers } = usePageFlip(spreads, current, commit, isDragging, true);
   // A card held at the binder's edge turns pages, but never closes the binder.
   useEffect(
     () =>
@@ -528,8 +530,11 @@ function SpreadBook({ pockets, pageCount, cover, slots, targets, locked, found, 
   const pageProps = { pockets, pageCount, slots, targets, locked, found, onOpen, editable };
   // While turning between spreads a and a+1, the left of a and the right of a+1
   // lie underneath and the sheet carries the right of a / left of a+1.
-  const leftNo = flip ? flip.a * 2 - 1 : current * 2 - 1;
-  const rightNo = flip ? (flip.a + 1) * 2 : current * 2;
+  // Flipping through several is the same, with many sheets.
+  const turning = riffle?.phase === "turning" ? riffle : null;
+  const leftNo = flip ? flip.a * 2 - 1 : (turning ? Math.min(turning.from, turning.to) : current) * 2 - 1;
+  const rightNo = flip ? (flip.a + 1) * 2 : (turning ? Math.max(turning.from, turning.to) : current) * 2;
+  const still = !flip && !riffle;
 
   // Closed at either end, only the cover's half of the binder is there; it sits
   // centred and slides over as the cover opens or the back closes.
@@ -560,13 +565,21 @@ function SpreadBook({ pockets, pageCount, cover, slots, targets, locked, found, 
           >
             <PageStack side="left" pagesHidden={Math.min(pageCount, leftNo - 2)} />
             <PageStack side="right" pagesHidden={Math.min(pageCount, pageCount + 1 - rightNo)} />
-            <FaceView {...pageProps} face={face(leftNo)} side="left" interactive={!flip} cover={cover} onActivate={prev} />
-            <FaceView {...pageProps} face={face(rightNo)} side="right" interactive={!flip} cover={cover} onActivate={next} />
+            <FaceView {...pageProps} face={face(leftNo)} side="left" interactive={still} cover={cover} onActivate={prev} />
+            <FaceView {...pageProps} face={face(rightNo)} side="right" interactive={still} cover={cover} onActivate={next} />
             {flip && <SpreadLeaf {...pageProps} flip={flip} front={face(flip.a * 2)} back={face(flip.a * 2 + 1)} cover={cover} />}
             {flip && <TurnShadow flip={flip} />}
             {(flip || (current !== 0 && current !== last)) && <Spine layout="center" />}
-            {seeking !== null && <Preload {...pageProps} pages={pagesOn([face(seeking * 2 - 1), face(seeking * 2)])} columns={2} />}
-            {!flip && (
+            {riffle && (
+              <RiffleSheets
+                {...pageProps}
+                ref={riffleLayer}
+                riffle={riffle}
+                sheets={riffle.turns.map((n) => ({ front: face(n * 2), back: face(n * 2 + 1) }))}
+                cover={cover}
+              />
+            )}
+            {still && (
               <Preload
                 {...pageProps}
                 pages={pagesOn([current * 2 - 3, current * 2 - 2, current * 2 + 1, current * 2 + 2].map(face))}
@@ -638,6 +651,46 @@ function SpreadLeaf({ flip, front, back, cover, ...pageProps }: { flip: Flip; fr
   );
 }
 
+/** The sheets of a run of page turns; moved by animateRiffle. */
+function RiffleSheets({
+  ref,
+  riffle,
+  sheets,
+  cover,
+  ...pageProps
+}: PageCommon & { ref: Ref<HTMLDivElement>; riffle: Riffle; sheets: { front: Face; back: Face | null }[]; cover: CoverInfo }) {
+  return (
+    <div
+      ref={ref}
+      aria-hidden="true"
+      inert
+      className="pointer-events-none absolute inset-0 z-10 [transform-style:preserve-3d]"
+      style={{ visibility: riffle.phase === "ready" ? "hidden" : undefined }}
+    >
+      {sheets.map(({ front, back }, i) => (
+        <div
+          key={riffle.turns[i]}
+          data-leaf=""
+          className="absolute inset-y-0 right-0 will-change-transform [transform-style:preserve-3d]"
+          style={{
+            transform: leafTransform(i, riffle, riffle.phase === "landed"),
+            ...(back ? { width: `calc(50% - ${SPINE_HALF_PX}px)`, transformOrigin: `-${SPINE_HALF_PX}px 50%` } : { width: "100%", transformOrigin: "0 50%" }),
+          }}
+        >
+          <div className="absolute inset-0 [backface-visibility:hidden]">
+            <FaceView {...pageProps} face={front} side={back ? "right" : "single"} interactive={false} cover={cover} />
+            <div data-shade="" className="absolute inset-0 z-[2] rounded-md bg-black opacity-0" />
+          </div>
+          <div className="absolute inset-0 rounded-lg bg-[#121419] [backface-visibility:hidden] [transform:rotateY(180deg)]">
+            {back && <FaceView {...pageProps} face={back} side="left" interactive={false} cover={cover} />}
+            <div data-shade="" className="absolute inset-0 z-[2] rounded-md bg-black opacity-0" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Shade and a sliding sheen over one face of the turning sheet. */
 function LeafLight({ side, board, shade, sheen, t }: { side: "left" | "right"; board: boolean; shade: number; sheen: number; t: number }) {
   // Darker towards the spine, where the sheet is still bent into the binding.
@@ -697,7 +750,7 @@ function SingleBook({ pockets, pageCount, cover, slots, targets, locked, found, 
   const units = pageCount + 2;
   const unit = position + 1;
   const commit = useCallback((u: number) => onPosition(u - 1), [onPosition]);
-  const { flip, next, prev, seek, seeking, canNext, canPrev, handlers } = usePageFlip(units, unit, commit, isDragging);
+  const { flip, next, prev, seek, riffle, riffleLayer, canNext, canPrev, handlers } = usePageFlip(units, unit, commit, isDragging);
   useEffect(
     () =>
       registerControls("single", {
@@ -712,7 +765,9 @@ function SingleBook({ pockets, pageCount, cover, slots, targets, locked, found, 
     [registerControls, next, prev, seek, unit, units],
   );
   const pageProps = { pockets, pageCount, slots, targets, locked, found, onOpen, editable };
-  const under = singleFace(flip ? flip.a + 1 : unit, pageCount);
+  const turning = riffle?.phase === "turning" ? riffle : null;
+  const still = !flip && !riffle;
+  const under = singleFace(flip ? flip.a + 1 : turning ? Math.max(turning.from, turning.to) : unit, pageCount);
   const label = positionLabel(position, pageCount);
 
   return (
@@ -730,7 +785,7 @@ function SingleBook({ pockets, pageCount, cover, slots, targets, locked, found, 
               {...pageProps}
               face={under}
               side="single"
-              interactive={!flip}
+              interactive={still}
               cover={cover}
               onActivate={under.kind === "back" ? prev : next}
             />
@@ -747,8 +802,10 @@ function SingleBook({ pockets, pageCount, cover, slots, targets, locked, found, 
                 <div className="absolute inset-0 rounded-lg bg-[#121419] [backface-visibility:hidden] [transform:rotateY(180deg)]" />
               </div>
             )}
-            {seeking !== null && <Preload {...pageProps} pages={pagesOn([singleFace(seeking, pageCount)])} columns={1} />}
-            {!flip && <Preload {...pageProps} pages={pagesOn([singleFace(unit - 1, pageCount), singleFace(unit + 1, pageCount)])} columns={1} />}
+            {riffle && (
+              <RiffleSheets {...pageProps} ref={riffleLayer} riffle={riffle} sheets={riffle.turns.map((n) => ({ front: singleFace(n, pageCount), back: null }))} cover={cover} />
+            )}
+            {still && <Preload {...pageProps} pages={pagesOn([singleFace(unit - 1, pageCount), singleFace(unit + 1, pageCount)])} columns={1} />}
           </div>
           <Spine layout="edge" />
         </BookCover>
@@ -895,7 +952,7 @@ const BinderPage = memo(function BinderPage({ index, side, interactive, editable
     >
       {exists ? (
         <>
-          <ol data-spotlight={spotlight ? "" : undefined} className={`binder-pockets grid gap-[2.6cqw] ${pockets === 12 ? "grid-cols-4" : "grid-cols-3"}`}>
+          <ol className={`binder-pockets grid gap-[2.6cqw] ${pockets === 12 ? "grid-cols-4" : "grid-cols-3"}`}>
             {Array.from({ length: pockets }, (_, slot) => (
               <li key={slot} data-found={spotlight && found === `${index}:${slot}` ? "" : undefined}>
                 <Pocket

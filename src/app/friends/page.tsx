@@ -11,14 +11,14 @@ import { profileName } from "@/lib/profiles/model";
 import { getMyProfile } from "@/lib/profiles/queries";
 
 export const metadata: Metadata = {
-  title: "Friends",
+  title: "Social",
   robots: { index: false },
 };
 
 export default function FriendsPage({ searchParams }: PageProps<"/friends">) {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Friends</h1>
+      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Social</h1>
       <Suspense fallback={<p className="text-muted">Loading friends…</p>}>
         <FriendsContent searchParams={searchParams} />
       </Suspense>

@@ -12,10 +12,7 @@ import { countUnreadConversations } from "@/lib/messages/queries";
 import { countIncomingOffers } from "@/lib/trades/queries";
 import { SITE_NAME } from "@/lib/site";
 
-const NAV = [
-  { href: "/search", label: "Search" },
-  { href: "/sets", label: "Sets" },
-] as const;
+const NAV = [{ href: "/sets", label: "Sets" }] as const;
 
 const navLink = "rounded-md px-2 py-2 text-sm min-[400px]:px-2.5 text-muted transition-colors hover:bg-surface-2 hover:text-foreground sm:px-3";
 
@@ -32,13 +29,7 @@ export function SiteHeader() {
             {NAV.map((item) => (
               <li key={item.href}>
                 <Link href={item.href} className={`${navLink} inline-flex items-center`}>
-                  {item.href === "/search" && (
-                    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-5 w-5 lg:hidden">
-                      <circle cx="8.5" cy="8.5" r="5.5" />
-                      <path strokeLinecap="round" d="m12.5 12.5 4.5 4.5" />
-                    </svg>
-                  )}
-                  <span className={item.href === "/search" ? "max-lg:sr-only" : undefined}>{item.label}</span>
+                  {item.label}
                 </Link>
               </li>
             ))}

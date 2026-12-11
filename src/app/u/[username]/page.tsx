@@ -18,6 +18,7 @@ import { profileHref, profileImageUrl, profileName } from "@/lib/profiles/model"
 import { getProfileByUsername } from "@/lib/profiles/queries";
 import { SITE_NAME } from "@/lib/site";
 import { siteUrl } from "@/lib/supabase/env";
+import { BindersSearch } from "./binders-search";
 
 type Props = PageProps<"/u/[username]">;
 
@@ -126,6 +127,7 @@ async function ProfileContent({ params }: Pick<Props, "params">) {
         <h2 id="binders-heading" className="text-lg font-semibold">
           Public binders <span className="font-normal text-muted">({binders.length})</span>
         </h2>
+        {binders.some((b) => b.card_count > 0) && <BindersSearch username={profile.username} name={mine ? null : name} />}
         {binders.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-border p-6 text-sm text-muted sm:p-8">
             {mine ? (

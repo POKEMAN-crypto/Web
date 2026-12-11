@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PeopleResults, PeopleSearchForm, parsePeopleQuery } from "@/components/friends/people-search";
-import { SearchTabs } from "@/components/search/search-tabs";
 
 export const metadata: Metadata = {
   title: "Find collectors",
@@ -12,7 +11,6 @@ export default function PeoplePage({ searchParams }: PageProps<"/people">) {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Find collectors</h1>
-      <SearchTabs active="people" />
       <Suspense fallback={<PeopleSearchForm action="/people" query="" />}>
         <PeopleContent searchParams={searchParams} />
       </Suspense>

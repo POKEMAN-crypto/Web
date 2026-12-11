@@ -13,7 +13,7 @@ export interface SocialCounts {
 
 const POLL_SECONDS = 30;
 
-/** The header's Friends and Notifications icons. Their counts keep up while the page is on screen. */
+/** The header's Social (friends) and Notifications icons. Their counts keep up while the page is on screen. */
 export function SocialNav({ initial, linkClass }: { initial: SocialCounts; linkClass: string }) {
   const pathname = usePathname();
   // Counts fetched since the server last rendered the header; a new render replaces them.
@@ -52,12 +52,12 @@ export function SocialNav({ initial, linkClass }: { initial: SocialCounts; linkC
   return (
     <>
       <li>
-        <Link href="/friends" title="Friends" className={`${linkClass} relative inline-flex items-center`}>
-          <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" className="h-5 w-5">
+        <Link href="/friends" title="Social" className={`${linkClass} relative inline-flex items-center gap-1.5`}>
+          <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" className="h-5 w-5 lg:hidden">
             <circle cx="7.5" cy="6.5" r="3" />
             <path d="M2 16.5c0-3.2 2.4-5 5.5-5s5.5 1.8 5.5 5M13 3.8a3 3 0 0 1 0 5.4M15 11.9c1.9.7 3 2.2 3 4.6" />
           </svg>
-          <span className="sr-only">Friends</span>
+          <span className="max-lg:sr-only">Social</span>
           <CornerCount count={counts.requests} label={counts.requests === 1 ? "friend request" : "friend requests"} />
         </Link>
       </li>

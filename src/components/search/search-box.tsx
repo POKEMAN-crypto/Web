@@ -8,7 +8,7 @@ import { searchHref } from "@/lib/catalogue/search-href";
 interface SearchBoxProps {
   defaultQuery?: string;
   lang?: string | null;
-  /** Update results while typing (on the search page). Otherwise submit navigates to /search. */
+  /** Update results while typing (on the sets page). Otherwise submit navigates there. */
   live?: boolean;
   autoFocus?: boolean;
 }
@@ -35,7 +35,7 @@ export function SearchBox({ defaultQuery = "", lang = null, live = false, autoFo
   }
 
   return (
-    <Form action="/search" role="search" className="relative w-full" aria-busy={isPending}>
+    <Form action="/sets" role="search" className="relative w-full" aria-busy={isPending}>
       <label htmlFor="card-search" className="sr-only">
         Search cards
       </label>

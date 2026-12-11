@@ -1,21 +1,23 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { CardResults, CardResultsSkeleton } from "@/components/search/card-results";
+import { SearchBox } from "@/components/search/search-box";
 import { SetLogo } from "@/components/sets/set-logo";
 import { SegmentedLinks } from "@/components/ui/segmented-links";
-import { ENABLED_LANGS, HAS_LANG_CHOICE, LANG_LABELS, parseLang, type CardLang } from "@/lib/catalogue/constants";
+import { ENABLED_LANGS, HAS_LANG_CHOICE, LANG_LABELS, parseLang, parsePage, type CardLang } from "@/lib/catalogue/constants";
 import { listSets, type CardSet } from "@/lib/catalogue/queries";
 
 export const metadata: Metadata = {
-  title: "All sets",
-  description: "Every English Pokémon TCG set, grouped by series.",
+  title: "Sets",
+  description: "Every English Pokémon TCG set, grouped by series. Search every card by name, set code and number.",
 };
 
 export default function SetsPage({ searchParams }: PageProps<"/sets">) {
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">All sets</h1>
-      <Suspense fallback={<p className="text-muted">Loading sets…</p>}>
+      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Sets</h1>
+      <Suspense fallback={<SearchBox live />}>
         <SetsContent searchParams={searchParams} />
       </Suspense>
     </div>
@@ -23,16 +25,29 @@ export default function SetsPage({ searchParams }: PageProps<"/sets">) {
 }
 
 async function SetsContent({ searchParams }: Pick<PageProps<"/sets">, "searchParams">) {
-  const lang = parseLang((await searchParams).lang) ?? ENABLED_LANGS[0];
+  const params = await searchParams;
+  const lang = parseLang(params.lang) ?? ENABLED_LANGS[0];
+  const query = typeof params.q === "string" ? params.q.slice(0, 120) : "";
+  const page = parsePage(params.page);
   return (
     <>
+      <div className="pb-2">
+        <SearchBox defaultQuery={query} lang={HAS_LANG_CHOICE ? lang : null} live />
+      </div>
       {HAS_LANG_CHOICE && (
         <SegmentedLinks
           label="Card language"
           options={ENABLED_LANGS.map((l) => ({ label: LANG_LABELS[l], href: `/sets?lang=${l}`, active: l === lang }))}
         />
       )}
-      <SetList lang={lang} />
+      {query.trim() ? (
+        <Suspense key={`${query}|${lang}|${page}`} fallback={<CardResultsSkeleton />}>
+          {page === 1 && <MatchingSets query={query} lang={lang} />}
+          <CardResults query={query} lang={lang} page={page} />
+        </Suspense>
+      ) : (
+        <SetList lang={lang} />
+      )}
     </>
   );
 }
@@ -65,6 +80,27 @@ async function SetList({ lang }: { lang: CardLang }) {
         </section>
       ))}
     </div>
+  );
+}
+
+/** Sets whose name or code is searched for, above the cards. */
+async function MatchingSets({ query, lang }: { query: string; lang: CardLang }) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const sets = (await listSets(lang)).filter((set) => {
+    const text = `${set.name} ${set.code ?? ""}`.toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+  if (sets.length === 0) return null;
+  return (
+    <section aria-label="Sets" className="pb-2">
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        {sets.slice(0, 5).map((set) => (
+          <li key={set.id}>
+            <SetTile set={set} />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

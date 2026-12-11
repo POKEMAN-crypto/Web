@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { animateRiffle, pause, picturesReady, riffleTurns, type Riffle } from "./riffle";
 
 /**
  * A page turn in progress between unit `a` and unit `a + 1` (a unit is a
@@ -24,15 +25,8 @@ const DRAG_START_PX = 10;
 const COMMIT_FRACTION = 0.25;
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
-/** The pages that flip by on the way from one unit to another: all, or the first and last few. */
-function riffle(from: number, to: number): number[] {
-  const dir = to > from ? 1 : -1;
-  const far = Math.abs(to - from);
-  const steps = Array.from({ length: far }, (_, i) => i).filter((i) => far <= 9 || i < 5 || i >= far - 4);
-  return steps.map((i) => from + dir * i);
-}
-
 const easeOutCubic = (p: number) => 1 - (1 - p) ** 3;
+const easeInOut = (p: number) => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2);
 
 /**
  * Page turning for the binder: animated next/prev, drag or swipe to turn
@@ -44,14 +38,18 @@ export function usePageFlip(
   onCommit: (unit: number) => void,
   /** True while something else owns the pointer (a card being dragged): no swipe turns then. */
   isBlocked: () => boolean = () => false,
+  /** The first and last units are covers, which open before pages turn. */
+  coverFirst = false,
 ) {
   const [flip, setFlipState] = useState<Flip | null>(null);
   const flipRef = useRef<Flip | null>(null);
   const frame = useRef<number | null>(null);
   const drag = useRef<DragState | null>(null);
   const suppressClick = useRef(false);
-  /** Where a run of page turns is heading. */
-  const [seeking, setSeeking] = useState<number | null>(null);
+  /** A run of page turns, the element its sheets are in, and where it was asked to go. */
+  const [riffle, setRiffle] = useState<Riffle | null>(null);
+  const riffleLayer = useRef<HTMLDivElement>(null);
+  const riffling = useRef<{ target: number; onArrive?: () => void } | null>(null);
   const onCommitRef = useRef(onCommit);
   useEffect(() => {
     onCommitRef.current = onCommit;
@@ -96,64 +94,107 @@ export function usePageFlip(
   const canPrev = current > 0;
 
   const next = useCallback(() => {
-    if (flipRef.current || !canNext) return;
+    if (flipRef.current || riffling.current || !canNext) return;
     settle({ a: current, t: 0 }, 1);
   }, [canNext, current, settle]);
 
   const prev = useCallback(() => {
-    if (flipRef.current || !canPrev) return;
+    if (flipRef.current || riffling.current || !canPrev) return;
     settle({ a: current - 1, t: 1 }, 0);
   }, [canPrev, current, settle]);
 
-  /** Flips through the pages to a unit, slowing down towards the end. */
+  /** Flips through the pages to a unit: the cover first if it's closed, then a run of sheets. */
   const seek = useCallback(
     (target: number, onArrive?: () => void) => {
       if (drag.current?.dir) return;
+      if (riffling.current) {
+        riffling.current = { target, onArrive };
+        return;
+      }
       if (frame.current !== null) cancelAnimationFrame(frame.current);
       frame.current = null;
       drag.current = null;
+      setFlip(null);
       const to = Math.min(count - 1, Math.max(0, target));
-      const steps = riffle(current, to);
-      if (steps.length === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        setFlip(null);
+      if (to === current || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         if (to !== current) onCommitRef.current(to);
         onArrive?.();
         return;
       }
-      setSeeking(to);
-      const forward = to > current;
-      const durations = steps.map((_, i) => (i === steps.length - 1 ? 720 : i === steps.length - 2 ? 380 : i === 0 ? 420 : 210));
-      let i = 0;
-      let start: number | null = null;
-      const step = (now: number) => {
-        start ??= now;
-        let p = (now - start) / durations[i];
-        while (p >= 1) {
-          start += durations[i];
-          i++;
-          if (i === steps.length) {
-            frame.current = null;
-            setFlip(null);
-            setSeeking(null);
-            onCommitRef.current(to);
-            onArrive?.();
-            return;
-          }
-          p = (now - start) / durations[i];
-        }
-        const last = i === steps.length - 1;
-        const t = last ? easeOutCubic(p) : i === 0 ? p * p * (3 - 2 * p) : p;
-        setFlip(forward ? { a: steps[i], t } : { a: steps[i] - 1, t: 1 - t });
-        frame.current = requestAnimationFrame(step);
-      };
-      frame.current = requestAnimationFrame(step);
+      riffling.current = { target: to, onArrive };
+      const from = !coverFirst ? current : current === 0 ? 1 : current === count - 1 ? count - 2 : current;
+      setRiffle({ from, to, forward: to > from, turns: riffleTurns(from, to), phase: "ready" });
     },
-    [count, current, setFlip],
+    [count, current, coverFirst, setFlip],
   );
+
+  const runRiffle = useEffectEvent(async (run: Riffle, isGone: () => boolean, animations: Animation[]) => {
+    const start = current;
+    await picturesReady(riffleLayer.current, 600);
+    if (isGone()) return;
+    if (run.from !== start) {
+      const open = run.from > start;
+      await new Promise<void>((done) => {
+        let began: number | null = null;
+        const step = (now: number) => {
+          if (isGone()) return done();
+          began ??= now;
+          const p = Math.min(1, (now - began) / 900);
+          const t = easeInOut(p);
+          setFlip(open ? { a: start, t } : { a: run.from, t: 1 - t });
+          if (p < 1) frame.current = requestAnimationFrame(step);
+          else {
+            frame.current = null;
+            done();
+          }
+        };
+        frame.current = requestAnimationFrame(step);
+      });
+      if (isGone()) return;
+      setFlip(null);
+      onCommitRef.current(run.from);
+    }
+    if (run.turns.length > 0) {
+      setRiffle({ ...run, phase: "turning" });
+      // The sheets have to be in place before they move.
+      await pause(50);
+      if (isGone() || !riffleLayer.current) return;
+      animations.push(...animateRiffle(riffleLayer.current, run));
+      await Promise.all(animations.map((a) => a.finished)).catch(() => {});
+      if (isGone()) return;
+      onCommitRef.current(run.to);
+      setRiffle({ ...run, phase: "landed" });
+      // The still pages underneath get a moment to draw.
+      await pause(120);
+      if (isGone()) return;
+    }
+    const wish = riffling.current;
+    riffling.current = null;
+    setRiffle(null);
+    // Somewhere else was asked for meanwhile: straight there.
+    if (wish && wish.target !== run.to) onCommitRef.current(Math.min(count - 1, Math.max(0, wish.target)));
+    wish?.onArrive?.();
+  });
+
+  // One run per riffle, through all its phases.
+  const riffleKey = riffle ? `${riffle.from}>${riffle.to}` : null;
+  const startRiffle = useEffectEvent((isGone: () => boolean, animations: Animation[]) => {
+    if (riffle) void runRiffle(riffle, isGone, animations);
+  });
+  useEffect(() => {
+    if (!riffleKey) return;
+    let gone = false;
+    const animations: Animation[] = [];
+    startRiffle(() => gone, animations);
+    return () => {
+      gone = true;
+      animations.forEach((a) => a.cancel());
+    };
+  }, [riffleKey]);
 
   const handlers = {
     onPointerDown(e: PointerEvent<HTMLElement>) {
-      if (flipRef.current || isBlocked() || (e.pointerType === "mouse" && e.button !== 0)) return;
+      if (flipRef.current || riffling.current || isBlocked() || (e.pointerType === "mouse" && e.button !== 0)) return;
       drag.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, span: e.currentTarget.clientWidth * 0.8, dir: null };
     },
     onPointerMove(e: PointerEvent<HTMLElement>) {
@@ -233,5 +274,5 @@ export function usePageFlip(
     },
   };
 
-  return { flip, next, prev, seek, seeking, canNext, canPrev, handlers };
+  return { flip, next, prev, seek, riffle, riffleLayer, canNext, canPrev, handlers };
 }

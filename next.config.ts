@@ -6,7 +6,11 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // The binders page became the collection page.
   async redirects() {
-    return [{ source: "/binders", destination: "/collection", permanent: false }];
+    return [
+      { source: "/binders", destination: "/collection", permanent: false },
+      // Searching is part of the sets page now.
+      { source: "/search", destination: "/sets", permanent: false },
+    ];
   },
   turbopack: {
     rules: {
