@@ -25,7 +25,7 @@ import {
   type Quat,
   type Vec3,
 } from "@/lib/webgl/math";
-import { FLOOR, PRINTED, Renderer, VELVET, WOOD, type Draw, type Material, type Mesh } from "@/lib/webgl/renderer";
+import { ENGRAVED, FLOOR, PRINTED, Renderer, VELVET, WOOD, type Draw, type Material, type Mesh } from "@/lib/webgl/renderer";
 import { sheet, type Shape } from "@/lib/webgl/shapes";
 import { BADGE_SIZE, BOX_HEIGHT, LID_OPEN, badgeBox, boxCorners, type BoxModel, type BoxPart } from "./models";
 
@@ -132,7 +132,7 @@ export class BadgeScene {
     private events: Events,
   ) {
     this.renderer = new Renderer(canvas, [-0.5, 1.15, 0.62], 11);
-    this.engraved = { color: [1, 0.72, 0.32], metal: 1, rough: 0.3, kind: PRINTED, texture: this.renderer.texture(engraving([])) };
+    this.engraved = { color: [1, 0.72, 0.32], metal: 1, rough: 0.3, kind: ENGRAVED, texture: this.renderer.texture(engraving([])) };
     this.medals = new Medals(this.renderer);
     // Its texture place runs from -1 to 1, so it can fade out toward the edge.
     const table = sheet(44, 44);
@@ -643,14 +643,20 @@ function title(): HTMLCanvasElement {
   return canvas;
 }
 
+/** What's engraved on a badge's back, as heights: white is the surface, black the bottom of a cut. */
 function engraving(lines: string[]): HTMLCanvasElement {
-  const [canvas, ctx] = picture(768, 768);
+  const size = 1024;
+  const mid = size / 2;
+  const [canvas, ctx] = picture(size, size);
   if (!ctx) return canvas;
-  ctx.strokeStyle = "#8a6420";
-  ctx.lineWidth = 4;
-  for (const r of [360, 346]) {
+  ctx.strokeStyle = ctx.fillStyle = "#000";
+  // The sloping sides of the cuts.
+  ctx.shadowColor = "#000";
+  ctx.shadowBlur = 7;
+  for (const [r, width] of [[480, 9], [458, 4]]) {
+    ctx.lineWidth = width;
     ctx.beginPath();
-    ctx.arc(384, 384, r, 0, Math.PI * 2);
+    ctx.arc(mid, mid, r, 0, Math.PI * 2);
     ctx.stroke();
   }
   // Long lines wrap at a space, to at most two.
@@ -659,11 +665,11 @@ function engraving(lines: string[]): HTMLCanvasElement {
     const at = line.lastIndexOf(" ", Math.ceil(line.length * 0.6));
     return at > 0 ? [line.slice(0, at), line.slice(at + 1)] : [line];
   });
-  const gap = 92;
+  const gap = 126;
   fitted.forEach((line, i) => {
-    const y = 384 + (i - (fitted.length - 1) / 2) * gap;
-    ctx.font = i === 0 ? "600 58px Georgia, 'Times New Roman', serif" : "italic 62px Georgia, 'Times New Roman', serif";
-    cut(ctx, line, 384, y, 2 * Math.sqrt(Math.max(0, 315 ** 2 - (y - 384) ** 2)));
+    const y = mid + (i - (fitted.length - 1) / 2) * gap;
+    ctx.font = `700 ${i === 0 ? 84 : 88}px Georgia, 'Times New Roman', serif`;
+    ctx.fillText(line, mid, y, 2 * Math.sqrt(Math.max(0, 425 ** 2 - (y - mid) ** 2)));
   });
   return canvas;
 }

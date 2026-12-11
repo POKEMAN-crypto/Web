@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabasePublishableKey, supabaseUrl } from "@/lib/supabase/env";
+import { SESSION_ONLY_COOKIE, sessionCookieOptions } from "@/lib/supabase/session-cookies";
 
 /**
  * Refreshes the Supabase session cookie before pages render, so server code
@@ -8,6 +9,7 @@ import { supabasePublishableKey, supabaseUrl } from "@/lib/supabase/env";
  * row-level security each check the user themselves.
  */
 export async function proxy(request: NextRequest) {
+  const sessionOnly = request.cookies.has(SESSION_ONLY_COOKIE);
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(supabaseUrl(), supabasePublishableKey(), {
@@ -18,7 +20,7 @@ export async function proxy(request: NextRequest) {
       setAll(cookiesToSet, headers) {
         for (const { name, value } of cookiesToSet) request.cookies.set(name, value);
         response = NextResponse.next({ request });
-        for (const { name, value, options } of cookiesToSet) response.cookies.set(name, value, options);
+        for (const { name, value, options } of cookiesToSet) response.cookies.set(name, value, sessionCookieOptions(options, sessionOnly));
         // Responses that set auth cookies must never be cached by a CDN.
         for (const [key, value] of Object.entries(headers ?? {})) response.headers.set(key, value);
       },

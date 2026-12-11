@@ -1,60 +1,52 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
-import { sendSignInLink, type SignInState } from "./actions";
+import { EmailField, EmailSent, FormError, PasswordField, StaySignedIn, authButton } from "@/components/auth/fields";
+import { signIn, type AuthState } from "./actions";
 
-const INITIAL: SignInState = { status: "idle" };
+const INITIAL: AuthState = { error: null, email: "", stay: true, sent: null };
+const quiet = "py-2 text-accent underline-offset-2 hover:underline disabled:opacity-60";
 
 export function LoginForm({ next }: { next: string }) {
-  const [state, action, pending] = useActionState(sendSignInLink, INITIAL);
+  const [state, action, pending] = useActionState(signIn, INITIAL);
 
-  if (state.status === "sent") {
+  if (state.sent) {
     return (
-      <div role="status" className="space-y-3 rounded-xl border border-border bg-surface p-5">
-        <p className="font-medium">Check your email</p>
-        <p className="text-sm text-muted">
-          We sent a sign-in link to <span className="text-foreground">{state.email}</span>. Open it on this device to
-          sign in. It may take a minute to arrive; check your spam folder if you don’t see it.
+      <EmailSent title="Check your email">
+        <p>
+          If <span className="text-foreground">{state.email}</span> has an account, we sent it a link{" "}
+          {state.sent === "reset" ? "to choose a new password" : "to sign in"}. Open it in this browser.
         </p>
-      </div>
+        <p>It may take a minute to arrive. If you don’t see it, check your spam folder.</p>
+      </EmailSent>
     );
   }
 
-  const error = state.status === "error" ? state.message : null;
   return (
     <form action={action} className="space-y-4" noValidate>
       <input type="hidden" name="next" value={next} />
-      <div className="space-y-1.5">
-        <label htmlFor="email" className="block text-sm font-medium">
-          Email
-        </label>
-        <input
-          id="email"
-          name="email"
-          type="email"
-          required
-          autoComplete="email"
-          inputMode="email"
-          defaultValue={state.status === "error" ? state.email : ""}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? "email-error" : undefined}
-          className="h-12 w-full rounded-lg border border-border bg-surface px-4 text-base placeholder:text-muted focus:border-focus focus:outline-none"
-          placeholder="you@example.com"
-        />
-        {error && (
-          <p id="email-error" role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-        )}
-      </div>
-      <button
-        type="submit"
-        disabled={pending}
-        className="h-12 w-full rounded-lg bg-accent font-semibold text-accent-contrast transition-opacity hover:opacity-90 disabled:opacity-60"
-      >
-        {pending ? "Sending…" : "Email me a sign-in link"}
+      <FormError error={state.error} />
+      <EmailField email={state.email} />
+      <PasswordField />
+      <StaySignedIn stay={state.stay} />
+      <button type="submit" name="intent" value="password" disabled={pending} className={authButton}>
+        {pending ? "One moment…" : "Sign in"}
       </button>
-      <p className="text-xs text-muted">No password needed. New here? The same link creates your account.</p>
+      <div className="flex flex-wrap justify-between gap-x-4 text-sm">
+        <button type="submit" name="intent" value="reset" disabled={pending} className={quiet}>
+          Forgot your password?
+        </button>
+        <button type="submit" name="intent" value="link" disabled={pending} className={quiet}>
+          Email me a sign-in link
+        </button>
+      </div>
+      <p className="border-t border-border pt-5 text-center text-sm text-muted">
+        New here?{" "}
+        <Link href={`/register?next=${encodeURIComponent(next)}`} className="font-medium text-accent underline-offset-2 hover:underline">
+          Create an account
+        </Link>
+      </p>
     </form>
   );
 }

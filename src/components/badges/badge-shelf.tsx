@@ -2,31 +2,39 @@ import Link from "next/link";
 import type { EarnedBadge } from "@/lib/badges/model";
 import { MetalBadge } from "./metal-badge";
 
-const SHOWN = 16;
+const SHOWN = 8;
 
-/** Someone's badges on a velvet tray, newest first; each opens in their Badge Box. */
+/** Someone's badges in one slim row, newest first; each opens in their Badge Box. */
 export function BadgeShelf({ badges, href }: { badges: EarnedBadge[]; href: string }) {
   const newest = [...badges].reverse();
-  const place = "badge-banner__place grid h-16 w-16 place-items-center rounded-full sm:h-24 sm:w-24";
+  const more = badges.length - SHOWN;
   return (
-    <ul className="badge-banner flex flex-wrap justify-center gap-3 rounded-2xl p-4 sm:justify-start sm:gap-4 sm:p-6">
+    <ul aria-label="Badges" className="flex items-center">
       {newest.slice(0, SHOWN).map((b) => {
         const name = b.set ? `${b.set.name}: ${b.name}` : b.name;
         return (
-          <li key={b.id}>
-            <Link href={`${href}?badge=${b.id}`} title={name} aria-label={name} className={`group ${place}`}>
-              <MetalBadge set={b.set} className="h-15 w-15 transition-transform duration-300 motion-safe:group-hover:scale-110 sm:h-23 sm:w-23" />
+          <li key={b.id} className="relative -mr-1.5 hover:z-10 focus-within:z-10 sm:-mr-1">
+            <Link
+              href={`${href}?badge=${b.id}`}
+              title={name}
+              aria-label={name}
+              className="block rounded-full transition-transform duration-200 motion-safe:hover:-translate-y-1 motion-safe:hover:scale-125"
+            >
+              <MetalBadge set={b.set} className="h-10 w-10 sm:h-11 sm:w-11" />
             </Link>
           </li>
         );
       })}
-      {badges.length > SHOWN && (
-        <li>
-          <Link href={href} aria-label={`All ${badges.length} badges`} className={`font-semibold text-[#f7dc9c] hover:text-white ${place}`}>
-            +{badges.length - SHOWN}
-          </Link>
-        </li>
-      )}
+      <li className="ml-3">
+        <Link
+          href={href}
+          aria-label={`Open the Badge Box, ${badges.length} ${badges.length === 1 ? "badge" : "badges"}`}
+          title="Open the Badge Box"
+          className="flex h-8 items-center rounded-full border border-[#b98a35]/50 px-2.5 text-xs font-semibold text-[#f3d692] transition-colors hover:border-[#f0c869] hover:bg-surface-2"
+        >
+          {more > 0 ? `+${more}` : "›"}
+        </Link>
+      </li>
     </ul>
   );
 }

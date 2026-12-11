@@ -4,6 +4,7 @@ import { io } from "next/cache";
 import { cookies } from "next/headers";
 import type { Database } from "./database.types";
 import { supabasePublishableKey, supabaseUrl } from "./env";
+import { SESSION_ONLY_COOKIE, sessionCookieOptions } from "./session-cookies";
 
 /**
  * Supabase client acting as the signed-in user (session from cookies), so
@@ -22,7 +23,8 @@ export async function userDb() {
       },
       setAll(cookiesToSet) {
         try {
-          for (const { name, value, options } of cookiesToSet) cookieStore.set(name, value, options);
+          const sessionOnly = cookieStore.has(SESSION_ONLY_COOKIE);
+          for (const { name, value, options } of cookiesToSet) cookieStore.set(name, value, sessionCookieOptions(options, sessionOnly));
         } catch {
           // Server Components can't set cookies. proxy.ts refreshes the session
           // on every request, so a write skipped here is safe to drop.

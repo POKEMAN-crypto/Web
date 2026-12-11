@@ -26,9 +26,9 @@ export interface ProfileFormState {
   values?: { username: string; displayName: string; bio: string; country: string };
 }
 
-/** Creates or updates the signed-in user's profile, then goes to it (or back to `next`). */
+/** Updates the signed-in user's profile, then goes to it (or back to `next`). */
 export async function saveProfile(_prev: ProfileFormState, formData: FormData): Promise<ProfileFormState> {
-  await requireUser("/profile");
+  const user = await requireUser("/profile");
   const values = {
     username: String(formData.get("username") ?? ""),
     displayName: String(formData.get("display_name") ?? ""),
@@ -46,11 +46,7 @@ export async function saveProfile(_prev: ProfileFormState, formData: FormData): 
   if (country === undefined) return { error: "Pick a country from the list.", values };
 
   const db = await userDb();
-  const existing = await getMyProfile();
-  const { error } = existing
-    ? await db.from("profiles").update({ username, display_name: displayName, bio, country }).eq("id", existing.id)
-    : // A new profile's form has no bio or country; they are added later.
-      await db.from("profiles").insert({ username, display_name: displayName });
+  const { error } = await db.from("profiles").update({ username, display_name: displayName, bio, country }).eq("id", user.id);
   if (error) {
     if (error.code === "23505") return { error: `@${username} is taken. Try another.`, values };
     console.error("[profiles]", error.code, error.message);

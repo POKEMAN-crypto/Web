@@ -11,13 +11,12 @@ interface ProfileFormProps {
   bio: string;
   country: string;
   next: string;
-  isNew: boolean;
 }
 
 const input =
   "h-11 w-full rounded-lg border border-border bg-background px-3 text-base focus:border-focus focus:outline-none";
 
-export function ProfileForm({ username, displayName, bio, country, next, isNew }: ProfileFormProps) {
+export function ProfileForm({ username, displayName, bio, country, next }: ProfileFormProps) {
   const [state, action, pending] = useActionState<ProfileFormState, FormData>(saveProfile, { error: null });
   const values = state.values ?? { username, displayName, bio, country };
   const [bioLength, setBioLength] = useState([...values.bio].length);
@@ -65,45 +64,41 @@ export function ProfileForm({ username, displayName, bio, country, next, isNew }
           className={input}
         />
       </div>
-      {!isNew && (
-        <>
-          <div className="space-y-1.5">
-            <div className="flex items-baseline justify-between gap-3">
-              <label htmlFor="bio" className="block text-sm font-medium">
-                Bio <span className="font-normal text-muted">(optional)</span>
-              </label>
-              <span id="bio-count" aria-live="polite" className={`text-xs tabular-nums ${bioLength > BIO_MAX ? "text-danger" : "text-muted"}`}>
-                {bioLength}/{BIO_MAX}
-              </span>
-            </div>
-            <textarea
-              id="bio"
-              name="bio"
-              rows={4}
-              defaultValue={values.bio}
-              key={values.bio}
-              onChange={(e) => setBioLength([...e.target.value].length)}
-              aria-describedby="bio-count"
-              placeholder="What you collect, what you're hunting for…"
-              className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-base focus:border-focus focus:outline-none"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label htmlFor="country" className="block text-sm font-medium">
-              Country <span className="font-normal text-muted">(optional)</span>
-            </label>
-            <select id="country" name="country" defaultValue={values.country} key={values.country} className={input}>
-              <option value="">Don’t show a country</option>
-              {COUNTRIES.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <p className="text-xs text-muted">Shown with its flag on your profile.</p>
-          </div>
-        </>
-      )}
+      <div className="space-y-1.5">
+        <div className="flex items-baseline justify-between gap-3">
+          <label htmlFor="bio" className="block text-sm font-medium">
+            Bio <span className="font-normal text-muted">(optional)</span>
+          </label>
+          <span id="bio-count" aria-live="polite" className={`text-xs tabular-nums ${bioLength > BIO_MAX ? "text-danger" : "text-muted"}`}>
+            {bioLength}/{BIO_MAX}
+          </span>
+        </div>
+        <textarea
+          id="bio"
+          name="bio"
+          rows={4}
+          defaultValue={values.bio}
+          key={values.bio}
+          onChange={(e) => setBioLength([...e.target.value].length)}
+          aria-describedby="bio-count"
+          placeholder="What you collect, what you're hunting for…"
+          className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-base focus:border-focus focus:outline-none"
+        />
+      </div>
+      <div className="space-y-1.5">
+        <label htmlFor="country" className="block text-sm font-medium">
+          Country <span className="font-normal text-muted">(optional)</span>
+        </label>
+        <select id="country" name="country" defaultValue={values.country} key={values.country} className={input}>
+          <option value="">Don’t show a country</option>
+          {COUNTRIES.map((c) => (
+            <option key={c.code} value={c.code}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <p className="text-xs text-muted">Shown with its flag on your profile.</p>
+      </div>
       {state.error && (
         <p role="alert" className="text-sm text-danger">
           {state.error}
@@ -114,7 +109,7 @@ export function ProfileForm({ username, displayName, bio, country, next, isNew }
         disabled={pending}
         className="rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-accent-contrast transition-opacity hover:opacity-90 disabled:opacity-60"
       >
-        {pending ? "Saving…" : isNew ? "Create profile" : "Save"}
+        {pending ? "Saving…" : "Save"}
       </button>
       <p className="text-xs text-muted">
         Everything on your profile is public. Your email is never shown to anyone.

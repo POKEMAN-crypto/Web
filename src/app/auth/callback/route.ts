@@ -10,7 +10,7 @@ function isOtpType(value: string | null): value is EmailOtpType {
 }
 
 /**
- * Where the emailed sign-in link lands. Supports both link styles Supabase can
+ * Where links in emails land (sign-in, confirming an account, a new password). Supports both link styles Supabase can
  * send: a PKCE `code` (default template) and a `token_hash` (custom template).
  */
 export async function GET(request: NextRequest) {
@@ -21,13 +21,21 @@ export async function GET(request: NextRequest) {
   const type = url.searchParams.get("type");
 
   const db = await userDb();
-  let ok = false;
+  let userId: string | undefined;
   if (code) {
-    ok = !(await db.auth.exchangeCodeForSession(code)).error;
+    userId = (await db.auth.exchangeCodeForSession(code)).data.user?.id;
   } else if (tokenHash && isOtpType(type)) {
-    ok = !(await db.auth.verifyOtp({ token_hash: tokenHash, type })).error;
+    userId = (await db.auth.verifyOtp({ token_hash: tokenHash, type })).data.user?.id;
   }
 
-  const destination = ok ? next : `/login?error=link&next=${encodeURIComponent(next)}`;
+  let destination = `/login?error=link&next=${encodeURIComponent(next)}`;
+  if (userId) {
+    destination = next;
+    // New here: pick a username first.
+    if (!next.startsWith("/welcome") && !next.startsWith("/profile/password")) {
+      const { data: profile } = await db.from("profiles").select("id").eq("id", userId).maybeSingle();
+      if (!profile) destination = `/welcome?next=${encodeURIComponent(next)}`;
+    }
+  }
   return NextResponse.redirect(new URL(destination, url.origin));
 }

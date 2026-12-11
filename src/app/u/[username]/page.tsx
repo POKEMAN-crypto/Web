@@ -107,6 +107,7 @@ async function ProfileContent({ params }: Pick<Props, "params">) {
                 <span>Joined {joinedFormat.format(new Date(profile.created_at))}</span>
               </p>
             </div>
+            {badges.length > 0 && <BadgeShelf badges={badges} href={`${profileHref(profile.username)}/badges`} />}
             {profile.bio && <p className="max-w-prose whitespace-pre-line break-words text-[15px] leading-relaxed">{profile.bio}</p>}
             {mine && !profile.bio && !profile.avatar_path && (
               <p className="text-sm text-muted">
@@ -120,20 +121,6 @@ async function ProfileContent({ params }: Pick<Props, "params">) {
           </div>
         </div>
       </header>
-
-      {badges.length > 0 && (
-        <section aria-labelledby="badges-heading" className="space-y-4">
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 id="badges-heading" className="text-lg font-semibold">
-              Badges <span className="font-normal text-muted">({badges.length})</span>
-            </h2>
-            <Link href={`${profileHref(profile.username)}/badges`} className="text-sm text-accent underline-offset-2 hover:underline">
-              Open the Badge Box
-            </Link>
-          </div>
-          <BadgeShelf badges={badges} href={`${profileHref(profile.username)}/badges`} />
-        </section>
-      )}
 
       <section aria-labelledby="binders-heading" className="space-y-4">
         <h2 id="binders-heading" className="text-lg font-semibold">

@@ -11,6 +11,7 @@ export const HAMMERED = 3;
 export const PRINTED = 4;
 export const FLOOR = 5;
 export const EMBLEM = 6;
+export const ENGRAVED = 7;
 
 export interface Material {
   color: Vec3;
@@ -111,7 +112,7 @@ float shine(float NoH, float rough){ float a = rough*rough; float a2 = a*a + 1e-
 
 void main(){
   vec3 N = normalize(vNormal), V = normalize(uEye - vPos), base = uColor;
-  float rough = uRough, metal = uMetal, open = vOpen;
+  float rough = uRough, metal = uMetal, open = vOpen, polish = 1.;
   if (uKind == 1) {
     N = normalize(N + noise3(vLocal * 90.) * .34 + noise3(vLocal * 7.) * .14);
     base *= .82 + .36 * noise(vLocal * 2.2);
@@ -124,6 +125,19 @@ void main(){
     N = normalize(N + noise3(vLocal * 26.) * .5);
   } else if (uKind == 4) {
     base *= pow(texture(uTexture, vUv).rgb, vec3(2.2));
+  } else if (uKind == 7) {
+    // Cut into the metal and blackened: the texture is its height.
+    N = normalize(N + noise3(vLocal * 2.6) * .06 + noise3(vLocal * vec3(4., 170., 4.)) * .05);
+    float h = texture(uTexture, vUv).r;
+    vec2 slope = vec2(texture(uTexture, vUv + dFdx(vUv)).r, texture(uTexture, vUv + dFdy(vUv)).r) - h;
+    vec3 sx = dFdx(vPos), sy = dFdy(vPos), r1 = cross(sy, N), r2 = cross(N, sx);
+    float det = dot(sx, r1);
+    N = normalize(abs(det) * N - .02 * sign(det) * (slope.x * r1 + slope.y * r2));
+    float cut = 1. - smoothstep(.25, .7, h);
+    base = mix(base, vec3(.002), cut);
+    metal = mix(metal, 0., cut);
+    rough = mix(rough, .7, cut);
+    polish = 1. - .93 * cut;
   } else if (uKind == 6) {
     // An icon in gold, its white parts in silver, on an enamel field.
     vec3 t = texture(uTexture, vUv).rgb;
@@ -144,7 +158,7 @@ void main(){
   vec4 r = rough * vec4(-1.,-.0275,-.572,.022) + vec4(1.,.0425,1.04,-.04);
   float a004 = min(r.x*r.x, exp2(-9.28*NoV)) * r.x + r.y;
   vec2 ab = vec2(-1.04,1.04) * a004 + r.zw;
-  vec3 mirror = F0 * ab.x + ab.y;
+  vec3 mirror = (F0 * ab.x + ab.y) * polish;
 
   vec3 sunColor = vec3(2.5,2.3,2.0);
   float NoL = max(dot(N, uSun), 0.), sh = shadow();

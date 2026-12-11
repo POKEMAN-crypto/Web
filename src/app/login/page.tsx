@@ -32,7 +32,7 @@ async function LoginContent({ searchParams }: Pick<PageProps<"/login">, "searchP
     <>
       {params.error === "link" && (
         <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm">
-          That sign-in link is invalid or has expired. Request a new one below, and open it in the same browser.
+          That link didn’t work: it may be old, used already, or opened in another browser. If you just confirmed your email, sign in with your password below.
         </p>
       )}
       <LoginForm next={next} />
