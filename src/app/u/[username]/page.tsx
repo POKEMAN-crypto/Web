@@ -124,10 +124,7 @@ async function ProfileContent({ params }: Pick<Props, "params">) {
       </header>
 
       <section aria-labelledby="binders-heading" className="space-y-4">
-        <h2 id="binders-heading" className="text-lg font-semibold">
-          Public binders <span className="font-normal text-muted">({binders.length})</span>
-        </h2>
-        {binders.some((b) => b.card_count > 0) && <BindersSearch username={profile.username} name={mine ? null : name} />}
+        <BindersSearch username={profile.username} name={mine ? null : name} count={binders.length} />
         {binders.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-border p-6 text-sm text-muted sm:p-8">
             {mine ? (

@@ -30,7 +30,6 @@ export function BinderSearch({ slots, missing, onPick }: { slots: FilledSlot[]; 
     onPick(pocket);
   }
 
-  if (all.length === 0) return null;
   return (
     <div className="mx-auto mb-5 max-w-md">
       <Finder
@@ -39,7 +38,7 @@ export function BinderSearch({ slots, missing, onPick }: { slots: FilledSlot[]; 
         query={query}
         onQuery={setQuery}
         onEnter={hits.length > 0 ? () => pick(hits[0]) : undefined}
-        status={hits.length === 0 ? `No card called “${query.trim()}” in this binder.` : null}
+        status={all.length === 0 ? "There are no cards in this binder yet." : hits.length === 0 ? `No card called “${query.trim()}” in this binder.` : null}
       >
         {hits.map((s) => (
           <li key={`${s.page}:${s.slot}`}>

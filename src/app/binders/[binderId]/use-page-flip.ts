@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { animateRiffle, pause, picturesReady, riffleTurns, type Riffle } from "./riffle";
+import { animateTurn, poseTurn, type Turn } from "./turn";
 
 /**
- * A page turn in progress between unit `a` and unit `a + 1` (a unit is a
- * two-page spread on wide screens, a single page on narrow ones).
+ * A cover turning between unit `a` and unit `a + 1` (a unit is a two-page
+ * spread on wide screens, a single page on narrow ones).
  * t = 0 shows unit a, t = 1 shows unit a + 1.
  */
 export interface Flip {
@@ -23,6 +24,12 @@ interface DragState {
 
 const DRAG_START_PX = 10;
 const COMMIT_FRACTION = 0.25;
+
+const COVER_MS = 900;
+const TURN_MS = 950;
+const TURN_EASING = "cubic-bezier(0.42, 0.02, 0.26, 1)";
+/** Let go of mid-turn, a page carries on without stopping first. */
+const RELEASE_EASING = "cubic-bezier(0.25, 0.6, 0.3, 1)";
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 const easeOutCubic = (p: number) => 1 - (1 - p) ** 3;
@@ -60,6 +67,66 @@ export function usePageFlip(
     setFlipState(value);
   }, []);
 
+  /** A page (not a cover) being turned by hand: which, the element it's in, and how far. */
+  const [turn, setTurnState] = useState<Turn | null>(null);
+  const turnRef = useRef<Turn | null>(null);
+  const turnLayer = useRef<HTMLDivElement>(null);
+  const turnedTo = useRef(0);
+  const turnReady = useRef<Promise<void>>(Promise.resolve());
+  /** Asked for while a page was turning. */
+  const queued = useRef<"next" | "prev" | { target: number; onArrive?: () => void } | null>(null);
+  const setTurn = useCallback((value: Turn | null) => {
+    turnRef.current = value;
+    setTurnState(value);
+  }, []);
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
+
+  const isCover = useCallback((a: number) => coverFirst && (a === 0 || a === count - 2), [coverFirst, count]);
+
+  /** Lifts the page between units a and a + 1. */
+  const liftPage = useCallback(
+    (a: number, from: 0 | 1) => {
+      const lifted: Turn = { a, from, phase: "ready" };
+      turnedTo.current = from;
+      setTurn(lifted);
+      turnReady.current = (async () => {
+        await pause(30);
+        await picturesReady(turnLayer.current, 250);
+        if (gone.current) return;
+        setTurn({ ...lifted, phase: "turning" });
+        await pause(30);
+        if (turnLayer.current) poseTurn(turnLayer.current, turnedTo.current);
+      })();
+    },
+    [setTurn],
+  );
+
+  /** Turns the lifted page the rest of the way, to unit a (0) or a + 1 (1). */
+  const layPage = useCallback(
+    async (target: 0 | 1, released = false) => {
+      await turnReady.current;
+      const lifted = turnRef.current;
+      if (gone.current || !lifted) return;
+      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const t = turnedTo.current;
+      const ms = calm ? 0 : released ? Math.max(350, TURN_MS * Math.abs(target - t)) : TURN_MS;
+      if (turnLayer.current) await animateTurn(turnLayer.current, t, target, ms, released ? RELEASE_EASING : TURN_EASING);
+      if (gone.current) return;
+      if (target !== lifted.from) onCommitRef.current(lifted.a + target);
+      setTurn({ ...lifted, phase: "landed" });
+      // The still pages underneath get a moment to draw.
+      await pause(100);
+      if (!gone.current) setTurn(null);
+    },
+    [setTurn],
+  );
+
   useEffect(
     () => () => {
       if (frame.current !== null) cancelAnimationFrame(frame.current);
@@ -69,15 +136,15 @@ export function usePageFlip(
 
   /** Animates the current turn to t = target, then lands on that unit. */
   const settle = useCallback(
-    (from: Flip, target: 0 | 1) => {
+    (from: Flip, target: 0 | 1, smooth = false) => {
       if (frame.current !== null) cancelAnimationFrame(frame.current);
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const duration = reduced ? 0 : Math.max(180, 700 * Math.abs(target - from.t));
+      const duration = reduced ? 0 : Math.max(180, (smooth ? COVER_MS : 700) * Math.abs(target - from.t));
       const start = performance.now();
       const step = (now: number) => {
         const p = duration === 0 ? 1 : Math.min(1, (now - start) / duration);
         if (p < 1) {
-          setFlip({ a: from.a, t: from.t + (target - from.t) * easeOutCubic(p) });
+          setFlip({ a: from.a, t: from.t + (target - from.t) * (smooth ? easeInOut(p) : easeOutCubic(p)) });
           frame.current = requestAnimationFrame(step);
         } else {
           frame.current = null;
@@ -93,15 +160,33 @@ export function usePageFlip(
   const canNext = current < count - 1;
   const canPrev = current > 0;
 
-  const next = useCallback(() => {
-    if (flipRef.current || riffling.current || !canNext) return;
-    settle({ a: current, t: 0 }, 1);
-  }, [canNext, current, settle]);
+  /** Turns one page, unless something's turning already. */
+  const step = useCallback(
+    (dir: "next" | "prev") => {
+      if (flipRef.current || riffling.current || turnRef.current) return;
+      const forward = dir === "next";
+      if (forward ? !canNext : !canPrev) return;
+      const a = forward ? current : current - 1;
+      if (isCover(a)) settle({ a, t: forward ? 0 : 1 }, forward ? 1 : 0, true);
+      else if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) onCommitRef.current(forward ? a + 1 : a);
+      else {
+        liftPage(a, forward ? 0 : 1);
+        void layPage(forward ? 1 : 0);
+      }
+    },
+    [canNext, canPrev, current, isCover, settle, liftPage, layPage],
+  );
 
-  const prev = useCallback(() => {
-    if (flipRef.current || riffling.current || !canPrev) return;
-    settle({ a: current - 1, t: 1 }, 0);
-  }, [canPrev, current, settle]);
+  // Asked for while a page is turning, the next turn follows it.
+  const stepOrQueue = useCallback(
+    (dir: "next" | "prev") => {
+      if (turnRef.current && !drag.current?.dir) queued.current = dir;
+      else step(dir);
+    },
+    [step],
+  );
+  const next = useCallback(() => stepOrQueue("next"), [stepOrQueue]);
+  const prev = useCallback(() => stepOrQueue("prev"), [stepOrQueue]);
 
   /** Flips through the pages to a unit: the cover first if it's closed, then a run of sheets. */
   const seek = useCallback(
@@ -109,6 +194,10 @@ export function usePageFlip(
       if (drag.current?.dir) return;
       if (riffling.current) {
         riffling.current = { target, onArrive };
+        return;
+      }
+      if (turnRef.current) {
+        queued.current = { target, onArrive };
         return;
       }
       if (frame.current !== null) cancelAnimationFrame(frame.current);
@@ -192,9 +281,25 @@ export function usePageFlip(
     };
   }, [riffleKey]);
 
+  const runQueued = useEffectEvent(() => {
+    const wish = queued.current;
+    queued.current = null;
+    if (wish === "next" || wish === "prev") step(wish);
+    else if (wish) seek(wish.target, wish.onArrive);
+  });
+  useEffect(() => {
+    if (!turn) runQueued();
+  }, [turn]);
+
+  /** Lets go of what the pointer was turning. */
+  function release(target: 0 | 1) {
+    if (turnRef.current) void layPage(target, true);
+    else if (flipRef.current) settle(flipRef.current, target);
+  }
+
   const handlers = {
     onPointerDown(e: PointerEvent<HTMLElement>) {
-      if (flipRef.current || riffling.current || isBlocked() || (e.pointerType === "mouse" && e.button !== 0)) return;
+      if (flipRef.current || riffling.current || turnRef.current || isBlocked() || (e.pointerType === "mouse" && e.button !== 0)) return;
       drag.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, span: e.currentTarget.clientWidth * 0.8, dir: null };
     },
     onPointerMove(e: PointerEvent<HTMLElement>) {
@@ -203,8 +308,7 @@ export function usePageFlip(
       if (isBlocked()) {
         // A card was lifted from under this pointer: it is a card drag, not a page turn.
         drag.current = null;
-        const f = flipRef.current;
-        if (d.dir && f) settle(f, d.dir === "next" ? 0 : 1);
+        if (d.dir) release(d.dir === "next" ? 0 : 1);
         return;
       }
       const dx = e.clientX - d.x;
@@ -227,32 +331,37 @@ export function usePageFlip(
         } catch {
           // The pointer is already gone; pointerup/cancel will settle the turn.
         }
+        const a = dir === "next" ? current : current - 1;
+        if (!isCover(a)) liftPage(a, dir === "next" ? 0 : 1);
       }
       const progress = clamp01(Math.abs(dx) / d.span);
       const forward = d.dir === "next" ? dx < 0 : dx > 0;
       const amount = forward ? progress : 0;
-      setFlip(d.dir === "next" ? { a: current, t: amount } : { a: current - 1, t: 1 - amount });
+      const t = d.dir === "next" ? amount : 1 - amount;
+      if (turnRef.current) {
+        turnedTo.current = t;
+        if (turnRef.current.phase === "turning" && turnLayer.current) poseTurn(turnLayer.current, t);
+      } else setFlip({ a: d.dir === "next" ? current : current - 1, t });
     },
     onPointerUp(e: PointerEvent<HTMLElement>) {
       const d = drag.current;
       if (!d || e.pointerId !== d.pointerId) return;
       drag.current = null;
-      const f = flipRef.current;
-      if (!d.dir || !f) return;
+      const t = turnRef.current ? turnedTo.current : flipRef.current?.t;
+      if (!d.dir || t === undefined) return;
       // A drag ends with a click on whatever is under the pointer; swallow it.
       suppressClick.current = true;
       setTimeout(() => {
         suppressClick.current = false;
       }, 0);
-      if (d.dir === "next") settle(f, f.t > COMMIT_FRACTION ? 1 : 0);
-      else settle(f, f.t < 1 - COMMIT_FRACTION ? 0 : 1);
+      if (d.dir === "next") release(t > COMMIT_FRACTION ? 1 : 0);
+      else release(t < 1 - COMMIT_FRACTION ? 0 : 1);
     },
     onPointerCancel(e: PointerEvent<HTMLElement>) {
       const d = drag.current;
       if (!d || e.pointerId !== d.pointerId) return;
       drag.current = null;
-      const f = flipRef.current;
-      if (d.dir && f) settle(f, d.dir === "next" ? 0 : 1);
+      if (d.dir) release(d.dir === "next" ? 0 : 1);
     },
     onClickCapture(e: MouseEvent<HTMLElement>) {
       if (!suppressClick.current) return;
@@ -274,5 +383,5 @@ export function usePageFlip(
     },
   };
 
-  return { flip, next, prev, seek, riffle, riffleLayer, canNext, canPrev, handlers };
+  return { flip, turn, turnLayer, step, next, prev, seek, riffle, riffleLayer, canNext, canPrev, handlers };
 }
