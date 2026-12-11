@@ -567,7 +567,7 @@ function SpreadBook({ pockets, pageCount, cover, slots, targets, locked, found, 
 
   return (
     <div className="space-y-4">
-      <div className="binder-breakout">
+      <div ref={snapToPixels} className="binder-breakout">
         <BookCover color={cover.color} clipLeft={closedFront} clipRight={closedBack} shift={shift}>
           <div
             {...handlers}
@@ -664,7 +664,7 @@ function TurnSheets({
   sheets,
   turning,
   ...sheetProps
-}: PageCommon & { ref: Ref<HTMLDivElement>; sheets: { a: number; at: 0 | 1 }[]; turning: boolean; layout: "spread" | "single"; cover: CoverInfo }) {
+}: PageCommon & { ref: Ref<HTMLDivElement>; sheets: { a: number; at: 0 | 1; depth: number }[]; turning: boolean; layout: "spread" | "single"; cover: CoverInfo }) {
   return (
     <div
       ref={ref}
@@ -672,8 +672,8 @@ function TurnSheets({
       inert
       className={`pointer-events-none absolute inset-0 [transform-style:preserve-3d] ${turning ? "z-10" : "-z-10"}`}
     >
-      {sheets.map(({ a, at }) => (
-        <TurnSheet key={a} {...sheetProps} a={a} at={at} />
+      {sheets.map(({ a, at, depth }) => (
+        <TurnSheet key={a} {...sheetProps} a={a} at={at} depth={depth} />
       ))}
     </div>
   );
@@ -686,19 +686,21 @@ function TurnSheets({
 const TurnSheet = memo(function TurnSheet({
   a,
   at,
+  depth,
   layout,
   cover,
   ...pageProps
-}: PageCommon & { a: number; /** Where it lies when still. */ at: 0 | 1; layout: "spread" | "single"; cover: CoverInfo }) {
+}: PageCommon & { a: number; /** Where it lies when still. */ at: 0 | 1; depth: number; layout: "spread" | "single"; cover: CoverInfo }) {
   const spread = layout === "spread";
   const front = spread ? spreadFace(a * 2, pageProps.pageCount) : singleFace(a, pageProps.pageCount);
   const back = spread ? spreadFace(a * 2 + 1, pageProps.pageCount) : null;
   return (
     <div
       data-leaf={a}
+      data-depth={depth}
       className="absolute inset-y-0 right-0 will-change-transform [transform-style:preserve-3d]"
       style={{
-        transform: leafPose(a, at),
+        transform: leafPose(depth, at),
         // Hinged at the middle of the spine, so it lands exactly on the left page.
         ...(spread ? { width: `calc(50% - ${SPINE_HALF_PX}px)`, transformOrigin: `-${SPINE_HALF_PX}px 50%` } : { width: "100%", transformOrigin: "0 50%" }),
       }}
@@ -714,6 +716,27 @@ const TurnSheet = memo(function TurnSheet({
     </div>
   );
 });
+
+/**
+ * Keeps a book on whole pixels. Centred, it could start half a pixel in, which
+ * browsers round differently for still pages and turning ones: cards would
+ * jump as a page starts and ends its turn.
+ */
+function snapToPixels(book: HTMLDivElement | null) {
+  if (!book) return;
+  const snap = () => {
+    const { left } = book.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const off = Math.round(left * dpr) / dpr - left;
+    book.style.position = "relative";
+    book.style.left = `${(parseFloat(book.style.left) || 0) + off}px`;
+  };
+  snap();
+  const observer = new ResizeObserver(snap);
+  observer.observe(book);
+  observer.observe(document.documentElement);
+  return () => observer.disconnect();
+}
 
 const WIDE = "(min-width: 1024px)";
 
@@ -855,7 +878,7 @@ function SingleBook({ pockets, pageCount, cover, slots, targets, locked, found, 
 
   return (
     <div className="space-y-4">
-      <div className="binder-single">
+      <div ref={snapToPixels} className="binder-single">
         <BookCover color={cover.color} single>
           <div
             {...handlers}
@@ -1174,7 +1197,7 @@ function Pocket({ page, slot, filled, target, interactive, editable, locked, onO
       onPointerDown={editable && !locked ? (e) => drag.onPocketPointerDown(e, here, filled) : undefined}
       onContextMenu={editable ? (e) => e.preventDefault() : undefined}
       aria-label={`${where}: ${filled.card.display_name}, ${conditionLabel(filled.condition)}${variant ? `, ${variant}` : ""}. Inspect`}
-      className={`${SLEEVE} transition-transform hover:-translate-y-0.5 ${highlight} ${isTarget ? "scale-[0.97]" : ""}`}
+      className={`${SLEEVE} transition-transform ${highlight} ${isTarget ? "scale-[0.97]" : ""}`}
       {...dropProps}
     >
       {body}

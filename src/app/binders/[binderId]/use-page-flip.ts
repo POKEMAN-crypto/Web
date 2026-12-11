@@ -149,7 +149,7 @@ export function usePageFlip(
   /** Lifts the page between units a and a + 1. */
   const liftPage = useCallback(
     (a: number, from: 0 | 1, goal: 0 | 1 | null) => {
-      const turn: Turn = { id: ++turnId.current, a, from, goal, landed: false };
+      const turn: Turn = { id: ++turnId.current, a, base: turnsRef.current[0]?.base ?? openRef.current, from, goal, landed: false };
       setTurns([...turnsRef.current.filter((t) => t.a !== a), turn]);
       return turn;
     },
@@ -453,15 +453,16 @@ export function usePageFlip(
   const air = turns.filter((t) => !t.landed);
   const readyAt = useDeferredValue(ready ? head : null);
   const around = readyAt === null ? [] : Array.from({ length: READY * 2 + 1 }, (_, i) => readyAt - READY + i);
+  const base = turns[0]?.base ?? current;
   const sheets = [...new Set([...turns.map((t) => t.a), ...around])]
     .filter((a) => a >= 0 && a < count - 1 && !isCover(a))
     .sort((a, b) => a - b)
     .flatMap((a) => {
       const turn = turns.find((t) => t.a === a);
-      if (turn) return [{ a, at: turn.from }];
+      if (turn) return [{ a, at: turn.from, depth: a - base }];
       // Turned already, and gone.
       if (a >= Math.min(head, current) && a < Math.max(head, current)) return [];
-      return [{ a, at: a >= current ? (0 as const) : (1 as const) }];
+      return [{ a, at: a >= current ? (0 as const) : (1 as const), depth: a - base }];
     });
 
   return {

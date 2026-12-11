@@ -271,6 +271,9 @@ body {
      header: the open spread is about 1.5 times as wide as it is tall. */
   --book-w: min(calc(100vw - 3rem), max(640px, min(1500px, calc((100svh - 7.5rem) * 1.5))));
   width: var(--book-w);
+  /* Pages a whole number of pixels wide, also at 125% and 150% scaling, so that
+     turning pages and still ones line up exactly. */
+  width: calc(round(down, var(--book-w) - 4px, 8px) + 4px);
   margin-left: calc(50% - var(--book-w) / 2);
   /* A closed binder is shifted sideways; its empty half mustn't make the page scroll. */
   overflow-x: clip;
