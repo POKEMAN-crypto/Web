@@ -49,8 +49,8 @@ async function BinderContent({ params, searchParams }: Props) {
     return (
       <div className="space-y-5">
         <nav aria-label="Breadcrumb" className="text-sm text-muted">
-          <Link href="/binders" className="hover:text-foreground">
-            My binders
+          <Link href="/collection" className="hover:text-foreground">
+            Collection
           </Link>
         </nav>
         <BinderHeading name={binder.name} coverColor={binder.cover_color} cardCount={binder.card_count} pockets={binder.pockets} pageCount={binder.page_count}>
@@ -102,7 +102,7 @@ async function BinderContent({ params, searchParams }: Props) {
             @{owner.username}’s profile
           </Link>
         ) : (
-          <Link href="/binders" className="hover:text-foreground">
+          <Link href="/collection" className="hover:text-foreground">
             Binders
           </Link>
         )}

@@ -39,6 +39,6 @@ export function notificationText(n: Pick<Notification, "kind" | "binder">): stri
 /** Where the notification leads. */
 export function notificationHref(n: Pick<Notification, "kind" | "actor" | "binder">): string {
   if (n.kind.startsWith("trade_")) return "/trades";
-  if (n.kind === "binder_shared") return n.binder ? `/binders/${n.binder.id}` : "/binders";
+  if (n.kind === "binder_shared") return n.binder ? `/binders/${n.binder.id}` : "/collection";
   return profileHref(n.actor.username);
 }

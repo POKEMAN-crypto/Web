@@ -15,25 +15,13 @@ import { createBinder, type CreateBinderState } from "./actions";
 
 const INITIAL: CreateBinderState = { error: null };
 
-export function CreateBinderForm({ autoOpen = false }: { autoOpen?: boolean }) {
-  const [open, setOpen] = useState(autoOpen);
+/** The form for a new binder. */
+export function CreateBinderForm({ onCancel }: { onCancel: () => void }) {
   const [state, action, pending] = useActionState(createBinder, INITIAL);
   const [name, setName] = useState(state.values?.name ?? "");
   const [pockets, setPockets] = useState<number>(POCKET_LAYOUTS[0].pockets);
   const [color, setColor] = useState<string>(COVER_COLORS[0].code);
   const [design, setDesign] = useState<CoverDesign>(DEFAULT_COVER_DESIGN);
-
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-accent-contrast transition-opacity hover:opacity-90"
-      >
-        New binder
-      </button>
-    );
-  }
 
   return (
     <form
@@ -132,7 +120,7 @@ export function CreateBinderForm({ autoOpen = false }: { autoOpen?: boolean }) {
           </button>
           <button
             type="button"
-            onClick={() => setOpen(false)}
+            onClick={onCancel}
             className="rounded-lg border border-border px-4 py-2.5 text-sm hover:bg-surface-2"
           >
             Cancel

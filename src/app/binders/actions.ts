@@ -55,7 +55,7 @@ function userMessage(error: DbError, fallback: string): string {
 export type CreateBinderState = { error: string | null; values?: { name: string } };
 
 export async function createBinder(_prev: CreateBinderState, formData: FormData): Promise<CreateBinderState> {
-  await requireUser("/binders");
+  await requireUser("/collection");
   const rawName = String(formData.get("name") ?? "");
   const name = parseBinderName(rawName);
   const pockets = parsePockets(formData.get("pockets"));
@@ -127,7 +127,7 @@ export async function deleteBinder(binderIdInput: string): Promise<ActionResult>
   const { data, error } = await db.from("binders").delete().eq("id", binderId).select("id");
   if (error) return { ok: false, error: userMessage(error, "Couldn't delete the binder.") };
   if (data.length === 0) return { ok: false, error: "Binder not found." };
-  redirect("/binders");
+  redirect("/collection");
 }
 
 // ---------------------------------------------------------------------------
@@ -340,7 +340,7 @@ export async function removeShare(binderIdInput: string, userIdInput: string | n
   const db = await userDb();
   const { error } = await db.from("binder_shares").delete().match({ binder_id: binderId, user_id: userId });
   if (error) return { ok: false, error: userMessage(error, "Couldn't stop sharing.") };
-  if (userIdInput === null) redirect("/binders");
+  if (userIdInput === null) redirect("/collection");
   refresh();
   return { ok: true };
 }

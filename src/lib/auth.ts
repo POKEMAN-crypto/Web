@@ -32,7 +32,7 @@ export async function requireUser(returnTo: string): Promise<CurrentUser> {
  * Only same-site paths are allowed as a post-sign-in destination, so a crafted
  * link can't bounce users to another site ("//evil.com", "https://…").
  */
-export function safeReturnPath(value: unknown, fallback = "/binders"): string {
+export function safeReturnPath(value: unknown, fallback = "/collection"): string {
   if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) {
     return fallback;
   }

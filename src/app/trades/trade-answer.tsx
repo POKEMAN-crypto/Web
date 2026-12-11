@@ -32,7 +32,7 @@ export function AnswerOffer({ tradeId, getsCards, gives, binders }: { tradeId: s
       {getsCards > 0 &&
         (noBinder ? (
           <p className="text-sm text-muted">
-            <Link href="/binders" className="text-foreground underline underline-offset-2">
+            <Link href="/collection" className="text-foreground underline underline-offset-2">
               Make a binder
             </Link>{" "}
             first, so the cards you get have somewhere to go. (Master Set binders can’t take traded cards.)

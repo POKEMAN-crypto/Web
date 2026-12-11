@@ -64,7 +64,7 @@ export interface FilledSlot {
 // "my" binders therefore also filter on the owner.
 
 export async function listMyBinders(): Promise<BinderSummary[]> {
-  const user = await requireUser("/binders");
+  const user = await requireUser("/collection");
   const db = await userDb();
   const { data, error } = await db
     .from("binders")

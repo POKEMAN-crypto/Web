@@ -76,13 +76,13 @@ async function AccountNav() {
   return (
     <>
       <li>
-        <Link href="/binders" className={`${navLink} inline-flex items-center font-medium text-foreground`}>
+        <Link href="/collection" className={`${navLink} inline-flex items-center font-medium text-foreground`}>
           {/* On phones and tablets icons stand in for the words, so the header fits. */}
           <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" className="h-5 w-5 lg:hidden">
             <rect x="3" y="2.5" width="14" height="15" rx="2" />
             <path d="M6.5 2.5v15M9.5 6.5H14M9.5 9.5H14" />
           </svg>
-          <span className="max-lg:sr-only">Binders</span>
+          <span className="max-lg:sr-only">Collection</span>
         </Link>
       </li>
       <li>

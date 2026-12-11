@@ -185,6 +185,46 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"bulk_box_items": {
+                  Row: {
+                    "box_id": string,"card_id": string | null,"color": string | null,"condition": string | null,"created_at": string,"id": string,"kind": string,"label": string | null,"position": number,"row_index": number,"variant": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "box_id": string,"card_id"?: string | null,"color"?: string | null,"condition"?: string | null,"created_at"?: string,"id"?: string,"kind": string,"label"?: string | null,"position": number,"row_index": number,"variant"?: string | null
+                  }
+                  Update: {
+                    "box_id"?: string,"card_id"?: string | null,"color"?: string | null,"condition"?: string | null,"created_at"?: string,"id"?: string,"kind"?: string,"label"?: string | null,"position"?: number,"row_index"?: number,"variant"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "bulk_box_items_box_id_fkey"
+      columns: ["box_id"]
+isOneToOne: false
+      referencedRelation: "bulk_boxes"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "bulk_box_items_card_id_fkey"
+      columns: ["card_id"]
+isOneToOne: false
+      referencedRelation: "cards"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"bulk_boxes": {
+                  Row: {
+                    "color": string,"created_at": string,"id": string,"name": string,"owner_id": string,"row_count": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "color"?: string,"created_at"?: string,"id"?: string,"name": string,"owner_id"?: string,"row_count"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "color"?: string,"created_at"?: string,"id"?: string,"name"?: string,"owner_id"?: string,"row_count"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"card_prices": {
                   Row: {
                     "avg": number | null,"avg_foil": number | null,"avg1": number | null,"avg1_foil": number | null,"avg30": number | null,"avg30_foil": number | null,"avg7": number | null,"avg7_foil": number | null,"cardmarket_id": number,"guide_date": string,"low": number | null,"low_foil": number | null,"trend": number | null,"trend_foil": number | null
@@ -477,7 +517,13 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "cancel_trade":
+            "add_bulk_cards":
+{ Args: { "p_box": string,"p_cards": Json,"p_row": number }; Returns: number
+                           },
+"add_bulk_divider":
+{ Args: { "p_before": string,"p_box": string,"p_color": string,"p_label": string,"p_row": number }; Returns: string
+                           },
+"cancel_trade":
 { Args: { "p_trade": string }; Returns: undefined
                            },
 "create_trade":
@@ -494,6 +540,9 @@ isOneToOne: false
                            },
 "move_binder_card":
 { Args: { "p_binder": string,"p_from_page": number,"p_from_slot": number,"p_to_page": number,"p_to_slot": number }; Returns: undefined
+                           },
+"move_bulk_item":
+{ Args: { "p_before": string,"p_item": string,"p_row": number }; Returns: undefined
                            },
 "remove_friend":
 { Args: { "p_user": string }; Returns: undefined
