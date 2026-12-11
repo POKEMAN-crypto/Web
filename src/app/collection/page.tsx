@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
+import { BadgeBoxBanner } from "@/components/badges/badge-box-banner";
 import { BinderTile } from "@/components/binders/binder-tile";
 import { BoxTile } from "@/components/boxes/box-tile";
+import { countMyBadges } from "@/lib/badges/queries";
 import { listMyBinders, listSharedWithMe, type BinderSummary } from "@/lib/binders/queries";
 import { listMyBoxes } from "@/lib/boxes/queries";
 import { NewButtons } from "./new-buttons";
@@ -25,11 +27,12 @@ export default function CollectionPage() {
 const grid = "grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-5";
 
 async function Collection() {
-  const [binders, boxes, shared] = await Promise.all([listMyBinders(), listMyBoxes(), listSharedWithMe()]);
+  const [binders, boxes, shared, badges] = await Promise.all([listMyBinders(), listMyBoxes(), listSharedWithMe(), countMyBadges()]);
 
   return (
     <div className="space-y-10">
       <NewButtons />
+      <BadgeBoxBanner count={badges} />
 
       {binders.length === 0 && boxes.length === 0 && (
         <div className="space-y-1 rounded-2xl border border-dashed border-border p-6 sm:p-8">
