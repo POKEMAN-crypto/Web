@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { animateRiffle, pause, picturesReady, riffleTurns, type Riffle } from "./riffle";
 import { animateTurn, poseTurn, type Turn } from "./turn";
 
@@ -20,16 +20,24 @@ interface DragState {
   y: number;
   span: number;
   dir: "next" | "prev" | null;
+  /** The turn it makes, and the page it holds (null: a cover). */
+  a: number;
+  page: Turn | null;
 }
 
 const DRAG_START_PX = 10;
 const COMMIT_FRACTION = 0.25;
 
 const COVER_MS = 900;
-const TURN_MS = 950;
-const TURN_EASING = "cubic-bezier(0.42, 0.02, 0.26, 1)";
+const TURN_MS = 700;
+/** While others are still in the air. */
+const FAST_TURN_MS = 480;
+/** Pages land this far apart at least. */
+const LAND_GAP_MS = 60;
+const MOST_IN_AIR = 6;
+const TURN_EASING = "cubic-bezier(0.4, 0, 0.6, 0.96)";
 /** Let go of mid-turn, a page carries on without stopping first. */
-const RELEASE_EASING = "cubic-bezier(0.25, 0.6, 0.3, 1)";
+const RELEASE_EASING = "cubic-bezier(0.25, 0.6, 0.5, 0.96)";
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 const easeOutCubic = (p: number) => 1 - (1 - p) ** 3;
@@ -47,6 +55,8 @@ export function usePageFlip(
   isBlocked: () => boolean = () => false,
   /** The first and last units are covers, which open before pages turn. */
   coverFirst = false,
+  /** Keeps the neighbouring sheets ready to turn. */
+  ready = false,
 ) {
   const [flip, setFlipState] = useState<Flip | null>(null);
   const flipRef = useRef<Flip | null>(null);
@@ -67,18 +77,32 @@ export function usePageFlip(
     setFlipState(value);
   }, []);
 
-  /** A page (not a cover) being turned by hand: which, the element it's in, and how far. */
-  const [turn, setTurnState] = useState<Turn | null>(null);
-  const turnRef = useRef<Turn | null>(null);
+  /** Pages (not covers) being turned by hand, the element their sheets are in, and how far the held one is. */
+  const [turns, setTurnsState] = useState<Turn[]>([]);
+  const turnsRef = useRef<Turn[]>([]);
   const turnLayer = useRef<HTMLDivElement>(null);
-  const turnedTo = useRef(0);
-  const turnReady = useRef<Promise<void>>(Promise.resolve());
-  /** Asked for while a page was turning. */
+  const heldAt = useRef(0);
+  const turnId = useRef(0);
+  /** When the last page in the air lands. */
+  const lastLanding = useRef(0);
+  /** Asked for while it couldn't be done yet. */
   const queued = useRef<"next" | "prev" | { target: number; onArrive?: () => void } | null>(null);
-  const setTurn = useCallback((value: Turn | null) => {
-    turnRef.current = value;
-    setTurnState(value);
+  const setTurns = useCallback((value: Turn[]) => {
+    turnsRef.current = value;
+    setTurnsState(value);
   }, []);
+  const inAir = useCallback(() => turnsRef.current.filter((t) => !t.landed), []);
+  const leafOf = useCallback((a: number) => turnLayer.current?.querySelector<HTMLElement>(`[data-leaf="${a}"]`) ?? null, []);
+  /** The unit that's open, and the one that will be once everything in the air has landed. */
+  const unitRef = useRef(current);
+  useLayoutEffect(() => {
+    unitRef.current = current;
+  }, [current]);
+  const headed = useCallback(() => {
+    const last = inAir().findLast((t) => t.goal !== null);
+    return last ? last.a + last.goal! : unitRef.current;
+  }, [inAir]);
+
   const gone = useRef(false);
   useEffect(() => {
     gone.current = false;
@@ -89,42 +113,61 @@ export function usePageFlip(
 
   const isCover = useCallback((a: number) => coverFirst && (a === 0 || a === count - 2), [coverFirst, count]);
 
-  /** Lifts the page between units a and a + 1. */
-  const liftPage = useCallback(
-    (a: number, from: 0 | 1) => {
-      const lifted: Turn = { a, from, phase: "ready" };
-      turnedTo.current = from;
-      setTurn(lifted);
-      turnReady.current = (async () => {
-        await pause(30);
-        await picturesReady(turnLayer.current, 250);
-        if (gone.current) return;
-        setTurn({ ...lifted, phase: "turning" });
-        await pause(30);
-        if (turnLayer.current) poseTurn(turnLayer.current, turnedTo.current);
-      })();
-    },
-    [setTurn],
-  );
-
-  /** Turns the lifted page the rest of the way, to unit a (0) or a + 1 (1). */
-  const layPage = useCallback(
-    async (target: 0 | 1, released = false) => {
-      await turnReady.current;
-      const lifted = turnRef.current;
-      if (gone.current || !lifted) return;
+  /** Turns a sheet the rest of the way, then lands on its unit. */
+  const fly = useCallback(
+    async (turn: Turn & { goal: 0 | 1 }, t: number, ms: number, easing: string) => {
+      const now = performance.now();
       const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const t = turnedTo.current;
-      const ms = calm ? 0 : released ? Math.max(350, TURN_MS * Math.abs(target - t)) : TURN_MS;
-      if (turnLayer.current) await animateTurn(turnLayer.current, t, target, ms, released ? RELEASE_EASING : TURN_EASING);
+      // In the order they left.
+      const time = calm ? 0 : Math.max(ms, lastLanding.current + LAND_GAP_MS - now);
+      lastLanding.current = now + time;
+      const leaf = leafOf(turn.a);
+      if (leaf) await animateTurn(leaf, t, turn.goal, time, easing);
       if (gone.current) return;
-      if (target !== lifted.from) onCommitRef.current(lifted.a + target);
-      setTurn({ ...lifted, phase: "landed" });
+      const landing = leafOf(turn.a);
+      if (landing) poseTurn(landing, turn.goal);
+      setTurns(turnsRef.current.map((other) => (other.id === turn.id ? { ...other, landed: true } : other)));
+      if (turn.goal !== turn.from) {
+        unitRef.current = turn.a + turn.goal;
+        onCommitRef.current(unitRef.current);
+      }
       // The still pages underneath get a moment to draw.
       await pause(100);
-      if (!gone.current) setTurn(null);
+      if (!gone.current) setTurns(turnsRef.current.filter((other) => other.id !== turn.id));
     },
-    [setTurn],
+    [leafOf, setTurns],
+  );
+
+  /** Lifts the page between units a and a + 1. */
+  const liftPage = useCallback(
+    (a: number, from: 0 | 1, goal: 0 | 1 | null) => {
+      const turn: Turn = { id: ++turnId.current, a, from, goal, landed: false };
+      setTurns([...turnsRef.current.filter((t) => t.a !== a), turn]);
+      return turn;
+    },
+    [setTurns],
+  );
+
+  // A lifted sheet starts moving as soon as it's there.
+  const started = useRef(0);
+  useLayoutEffect(() => {
+    for (const turn of turns) {
+      if (turn.id <= started.current) continue;
+      started.current = turn.id;
+      const leaf = leafOf(turn.a);
+      const { goal } = turn;
+      if (leaf) poseTurn(leaf, goal === null ? heldAt.current : turn.from);
+      if (goal !== null) void fly({ ...turn, goal }, turn.from, turns.length > 1 ? FAST_TURN_MS : TURN_MS, TURN_EASING);
+    }
+  }, [turns, leafOf, fly]);
+
+  /** True if the page between a and a + 1 can't be turned until others have landed. */
+  const mustWait = useCallback(
+    (a: number, goal: 0 | 1) => {
+      const air = inAir();
+      return air.length >= MOST_IN_AIR || (air.length > 0 && isCover(a)) || air.some((t) => t.a === a || t.goal !== goal);
+    },
+    [inAir, isCover],
   );
 
   useEffect(
@@ -160,33 +203,30 @@ export function usePageFlip(
   const canNext = current < count - 1;
   const canPrev = current > 0;
 
-  /** Turns one page, unless something's turning already. */
+  /** Turns one page; once those turning the other way have landed, if there are any. */
   const step = useCallback(
     (dir: "next" | "prev") => {
-      if (flipRef.current || riffling.current || turnRef.current) return;
+      if (flipRef.current || riffling.current || drag.current?.dir) return;
       const forward = dir === "next";
-      if (forward ? !canNext : !canPrev) return;
-      const a = forward ? current : current - 1;
-      if (isCover(a)) settle({ a, t: forward ? 0 : 1 }, forward ? 1 : 0, true);
-      else if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) onCommitRef.current(forward ? a + 1 : a);
-      else {
-        liftPage(a, forward ? 0 : 1);
-        void layPage(forward ? 1 : 0);
-      }
+      const goal = forward ? 1 : 0;
+      const a = headed() - (forward ? 0 : 1);
+      if (a < 0 || a >= count - 1) return;
+      if (mustWait(a, goal)) queued.current = dir;
+      else if (isCover(a)) settle({ a, t: forward ? 0 : 1 }, goal, true);
+      else if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) onCommitRef.current(a + goal);
+      else liftPage(a, forward ? 0 : 1, goal);
     },
-    [canNext, canPrev, current, isCover, settle, liftPage, layPage],
+    [count, headed, mustWait, isCover, settle, liftPage],
   );
-
-  // Asked for while a page is turning, the next turn follows it.
-  const stepOrQueue = useCallback(
+  const next = useCallback(() => step("next"), [step]);
+  const prev = useCallback(() => step("prev"), [step]);
+  /** For a card held at the binder's edge: one page at a time. */
+  const turnOne = useCallback(
     (dir: "next" | "prev") => {
-      if (turnRef.current && !drag.current?.dir) queued.current = dir;
-      else step(dir);
+      if (turnsRef.current.length === 0) step(dir);
     },
     [step],
   );
-  const next = useCallback(() => stepOrQueue("next"), [stepOrQueue]);
-  const prev = useCallback(() => stepOrQueue("prev"), [stepOrQueue]);
 
   /** Flips through the pages to a unit: the cover first if it's closed, then a run of sheets. */
   const seek = useCallback(
@@ -196,7 +236,7 @@ export function usePageFlip(
         riffling.current = { target, onArrive };
         return;
       }
-      if (turnRef.current) {
+      if (inAir().length > 0) {
         queued.current = { target, onArrive };
         return;
       }
@@ -214,7 +254,7 @@ export function usePageFlip(
       const from = !coverFirst ? current : current === 0 ? 1 : current === count - 1 ? count - 2 : current;
       setRiffle({ from, to, forward: to > from, turns: riffleTurns(from, to), phase: "ready" });
     },
-    [count, current, coverFirst, setFlip],
+    [count, current, coverFirst, setFlip, inAir],
   );
 
   const runRiffle = useEffectEvent(async (run: Riffle, isGone: () => boolean, animations: Animation[]) => {
@@ -288,19 +328,23 @@ export function usePageFlip(
     else if (wish) seek(wish.target, wish.onArrive);
   });
   useEffect(() => {
-    if (!turn) runQueued();
-  }, [turn]);
+    if (!turns.some((t) => !t.landed)) runQueued();
+  }, [turns]);
 
   /** Lets go of what the pointer was turning. */
-  function release(target: 0 | 1) {
-    if (turnRef.current) void layPage(target, true);
-    else if (flipRef.current) settle(flipRef.current, target);
+  function release(page: Turn | null, goal: 0 | 1) {
+    if (page) {
+      const loose = { ...page, goal };
+      setTurns(turnsRef.current.map((t) => (t.id === page.id ? loose : t)));
+      const t = heldAt.current;
+      void fly(loose, t, Math.max(200, TURN_MS * Math.abs(goal - t)), RELEASE_EASING);
+    } else if (flipRef.current) settle(flipRef.current, goal);
   }
 
   const handlers = {
     onPointerDown(e: PointerEvent<HTMLElement>) {
-      if (flipRef.current || riffling.current || turnRef.current || isBlocked() || (e.pointerType === "mouse" && e.button !== 0)) return;
-      drag.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, span: e.currentTarget.clientWidth * 0.8, dir: null };
+      if (flipRef.current || riffling.current || isBlocked() || (e.pointerType === "mouse" && e.button !== 0)) return;
+      drag.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, span: e.currentTarget.clientWidth * 0.8, dir: null, a: 0, page: null };
     },
     onPointerMove(e: PointerEvent<HTMLElement>) {
       const d = drag.current;
@@ -308,7 +352,7 @@ export function usePageFlip(
       if (isBlocked()) {
         // A card was lifted from under this pointer: it is a card drag, not a page turn.
         drag.current = null;
-        if (d.dir) release(d.dir === "next" ? 0 : 1);
+        if (d.dir) release(d.page, d.dir === "next" ? 0 : 1);
         return;
       }
       const dx = e.clientX - d.x;
@@ -320,10 +364,17 @@ export function usePageFlip(
           return;
         }
         const dir = dx < 0 ? "next" : "prev";
-        if ((dir === "next" && !canNext) || (dir === "prev" && !canPrev)) {
+        const a = headed() - (dir === "next" ? 0 : 1);
+        if (a < 0 || a >= count - 1) {
           drag.current = null;
           return;
         }
+        if (mustWait(a, dir === "next" ? 1 : 0)) {
+          drag.current = null;
+          queued.current = dir;
+          return;
+        }
+        d.a = a;
         d.dir = dir;
         try {
           // Keep receiving moves when the pointer leaves the binder mid-turn.
@@ -331,37 +382,40 @@ export function usePageFlip(
         } catch {
           // The pointer is already gone; pointerup/cancel will settle the turn.
         }
-        const a = dir === "next" ? current : current - 1;
-        if (!isCover(a)) liftPage(a, dir === "next" ? 0 : 1);
+        if (!isCover(a)) {
+          heldAt.current = dir === "next" ? 0 : 1;
+          d.page = liftPage(a, dir === "next" ? 0 : 1, null);
+        }
       }
       const progress = clamp01(Math.abs(dx) / d.span);
       const forward = d.dir === "next" ? dx < 0 : dx > 0;
       const amount = forward ? progress : 0;
       const t = d.dir === "next" ? amount : 1 - amount;
-      if (turnRef.current) {
-        turnedTo.current = t;
-        if (turnRef.current.phase === "turning" && turnLayer.current) poseTurn(turnLayer.current, t);
-      } else setFlip({ a: d.dir === "next" ? current : current - 1, t });
+      if (d.page) {
+        heldAt.current = t;
+        const leaf = leafOf(d.a);
+        if (leaf) poseTurn(leaf, t);
+      } else setFlip({ a: d.a, t });
     },
     onPointerUp(e: PointerEvent<HTMLElement>) {
       const d = drag.current;
       if (!d || e.pointerId !== d.pointerId) return;
       drag.current = null;
-      const t = turnRef.current ? turnedTo.current : flipRef.current?.t;
+      const t = d.page ? heldAt.current : flipRef.current?.t;
       if (!d.dir || t === undefined) return;
       // A drag ends with a click on whatever is under the pointer; swallow it.
       suppressClick.current = true;
       setTimeout(() => {
         suppressClick.current = false;
       }, 0);
-      if (d.dir === "next") release(t > COMMIT_FRACTION ? 1 : 0);
-      else release(t < 1 - COMMIT_FRACTION ? 0 : 1);
+      if (d.dir === "next") release(d.page, t > COMMIT_FRACTION ? 1 : 0);
+      else release(d.page, t < 1 - COMMIT_FRACTION ? 0 : 1);
     },
     onPointerCancel(e: PointerEvent<HTMLElement>) {
       const d = drag.current;
       if (!d || e.pointerId !== d.pointerId) return;
       drag.current = null;
-      if (d.dir) release(d.dir === "next" ? 0 : 1);
+      if (d.dir) release(d.page, d.dir === "next" ? 0 : 1);
     },
     onClickCapture(e: MouseEvent<HTMLElement>) {
       if (!suppressClick.current) return;
@@ -383,5 +437,32 @@ export function usePageFlip(
     },
   };
 
-  return { flip, turn, turnLayer, step, next, prev, seek, riffle, riffleLayer, canNext, canPrev, handlers };
+  // The sheets to have: those turning and the ones to either side, ready.
+  const air = turns.filter((t) => !t.landed);
+  const last = air.findLast((t) => t.goal !== null);
+  const head = last ? last.a + last.goal! : current;
+  const sheets = [...new Set([...turns.map((t) => t.a), ...(ready ? [head - 1, head] : [])])]
+    .filter((a) => a >= 0 && a < count - 1 && !isCover(a))
+    .sort((a, b) => a - b)
+    .map((a) => ({ a, at: turns.find((t) => t.a === a)?.from ?? (a >= current ? (0 as const) : (1 as const)) }));
+
+  return {
+    flip,
+    sheets,
+    /** Sheets are on the move, or just landed. */
+    turning: turns.length > 0,
+    /** The first and last sheets in the air. */
+    air: air.length > 0 ? { low: Math.min(...air.map((t) => t.a)), high: Math.max(...air.map((t) => t.a)) } : null,
+    head,
+    turnLayer,
+    turnOne,
+    next,
+    prev,
+    seek,
+    riffle,
+    riffleLayer,
+    canNext,
+    canPrev,
+    handlers,
+  };
 }
