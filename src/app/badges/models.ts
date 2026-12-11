@@ -1,68 +1,10 @@
-// The Badge Box and the badges, modelled. Plain shapes; scene.ts lights and moves them.
+// The Badge Box, modelled. Plain shapes; scene.ts lights and moves them.
 
 import { compose, rotation, smooth, type Quat, type Vec3 } from "@/lib/webgl/math";
-import { block, circle, cord, cushion, face, facets, lathe, raise, ring, roundOff, Shape, sheet, sphere, star, type Vec2 } from "@/lib/webgl/shapes";
+import { block, cord, cushion, lathe, raise, ring, roundOff, Shape, sheet, sphere, type Vec2 } from "@/lib/webgl/shapes";
 
-/** A badge is about this wide from middle to tip, once in the box. */
+/** How far a badge reaches from middle to tip, once in the box. */
 export const BADGE_SIZE = 0.86;
-
-// ---------------------------------------------------------------------------
-// The Master Set Star. Faces +z, one unit from middle to tip.
-// ---------------------------------------------------------------------------
-
-export interface BadgeModel {
-  gold: Shape;
-  silver: Shape;
-  /** The sunken, hammered field the star stands on. */
-  antique: Shape;
-  /** The engraved plate on the back. */
-  plate: Shape;
-}
-
-export function masterSetStar(): BadgeModel {
-  const gold = new Shape();
-  const silver = new Shape();
-  const antique = new Shape();
-
-  // A silver medallion with sunbeams, in a gold rim set with beads.
-  silver.add(lathe([[0, -0.07], [0.8, -0.07], [0.84, -0.04], [0.84, 0.03], [0.78, 0.03]], 72, "z", 0.6));
-  const beams = 60;
-  for (let i = 0; i < beams; i++) {
-    const at = (a: number, r: number, z: number): Vec3 => [Math.cos((a / beams) * Math.PI * 2) * r, Math.sin((a / beams) * Math.PI * 2) * r, z];
-    for (const side of [0, 1]) {
-      // Each beam is a little roof: up to its ridge, then down.
-      const a0 = i + side * 0.5;
-      const a1 = a0 + 0.5;
-      const z0 = side ? 0.07 : 0.03;
-      const z1 = side ? 0.03 : 0.07;
-      const lean = ((side ? 1 : -1) * 0.04 * beams) / (Math.PI * 0.5);
-      const mid = ((a0 + a1) / 2 / beams) * Math.PI * 2;
-      const n: Vec3 = [-Math.sin(mid) * lean, Math.cos(mid) * lean, 1];
-      silver.quad(silver.point(at(a0, 0.2, 0.05), n), silver.point(at(a0, 0.78, z0), n), silver.point(at(a1, 0.78, z1), n), silver.point(at(a1, 0.2, 0.05), n));
-    }
-  }
-  gold.add(ring(0.83, 0.045, 72, "z"), compose([0, 0, 0.02]));
-  const bead = sphere(0.022, 8);
-  for (let i = 0; i < 54; i++) {
-    const a = (i / 54) * Math.PI * 2;
-    gold.add(bead, compose([Math.cos(a) * 0.75, Math.sin(a) * 0.75, 0.065]));
-  }
-
-  // The star: a thick bevelled frame, a dark hammered field, and a faceted star on it.
-  const outline = roundOff(star(1.06, 0.53), 0.06);
-  gold.add(raise(outline, [[0.95, 0.04], [0.99, 0.06], [1, 0.09], [1, 0.15], [0.985, 0.185], [0.955, 0.2], [0.87, 0.2], [0.845, 0.19], [0.83, 0.165], [0.825, 0.12]], false));
-  antique.add(face(outline, 0.83, 0.12));
-  const gem = star(0.78, 0.36);
-  gold.add(raise(gem, [[1, 0.11], [1, 0.17]], false));
-  gold.add(facets(gem, 0.17, 0.4));
-
-  // The back: a gold cover, a pin, and an engraved plate.
-  gold.add(lathe([[0, -0.075], [0.79, -0.075]], 48, "z"));
-  gold.add(ring(0.6, 0.02, 64, "z"), compose([0, 0, -0.08]));
-  gold.add(block(0.8, 0.035, 0.035, 0.015), compose([0, 0.68, -0.14]));
-  for (const x of [-0.36, 0.36]) gold.add(block(0.09, 0.1, 0.09, 0.03), compose([x, 0.68, -0.12]));
-  return { gold, silver, antique, plate: face(circle(1, 64), 0.59, -0.085, -1) };
-}
 
 // ---------------------------------------------------------------------------
 // The box. Its floor is y = 0 and it opens toward +z.

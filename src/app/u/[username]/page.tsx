@@ -3,12 +3,14 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { BadgeShelf } from "@/components/badges/badge-shelf";
 import { BinderTile } from "@/components/binders/binder-tile";
 import { FriendButton } from "@/components/friends/friend-button";
 import { Avatar } from "@/components/profiles/avatar";
 import { Flag } from "@/components/profiles/flag";
 import { ShareButtons } from "@/components/ui/share-buttons";
 import { getCurrentUser } from "@/lib/auth";
+import { listBadgesOf } from "@/lib/badges/queries";
 import { listPublicBinders } from "@/lib/binders/queries";
 import { getFriendStates } from "@/lib/friends/queries";
 import { countryName } from "@/lib/profiles/countries";
@@ -38,7 +40,7 @@ const joinedFormat = new Intl.DateTimeFormat("en-GB", { month: "long", year: "nu
 async function ProfileContent({ params }: Pick<Props, "params">) {
   const profile = await getProfileByUsername((await params).username);
   if (!profile) notFound();
-  const [user, binders] = await Promise.all([getCurrentUser(), listPublicBinders(profile.id)]);
+  const [user, binders, badges] = await Promise.all([getCurrentUser(), listPublicBinders(profile.id), listBadgesOf(profile.id)]);
   const mine = user?.id === profile.id;
   const friendStates = user && !mine ? await getFriendStates(user.id, [profile.id]) : null;
   const name = profileName(profile);
@@ -118,6 +120,20 @@ async function ProfileContent({ params }: Pick<Props, "params">) {
           </div>
         </div>
       </header>
+
+      {badges.length > 0 && (
+        <section aria-labelledby="badges-heading" className="space-y-4">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 id="badges-heading" className="text-lg font-semibold">
+              Badges <span className="font-normal text-muted">({badges.length})</span>
+            </h2>
+            <Link href={`${profileHref(profile.username)}/badges`} className="text-sm text-accent underline-offset-2 hover:underline">
+              Open the Badge Box
+            </Link>
+          </div>
+          <BadgeShelf badges={badges} href={`${profileHref(profile.username)}/badges`} />
+        </section>
+      )}
 
       <section aria-labelledby="binders-heading" className="space-y-4">
         <h2 id="binders-heading" className="text-lg font-semibold">

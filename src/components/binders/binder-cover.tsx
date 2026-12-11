@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
+import { MetalBadge } from "@/components/badges/metal-badge";
+import type { BadgeSet } from "@/lib/badges/model";
 import { coverEtch, coverSwatch } from "@/lib/binders/model";
-import { BadgeStar } from "./badge-star";
 import { CoverEmblem } from "./cover-emblem";
 
 /**
@@ -19,7 +20,7 @@ export function BinderCover({
   color: string;
   design?: string;
   /** Badges on the front cover, at fractions of its width and height. */
-  badges?: { id: string; x: number; y: number }[];
+  badges?: { id: string; set: BadgeSet | null; x: number; y: number }[];
   children?: ReactNode;
 }) {
   const style = { "--cover": coverSwatch(color), "--etch": coverEtch(color) } as CSSProperties;
@@ -35,7 +36,7 @@ export function BinderCover({
           <div className="leather-stitch" style={{ left: "14%" }} />
           <CoverEmblem design={design} className="absolute left-[33%] top-[27%] w-[46%]" />
           {badges.map((b) => (
-            <BadgeStar key={b.id} className="absolute w-[15%] -translate-x-1/2 -translate-y-1/2" style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%` }} />
+            <MetalBadge key={b.id} set={b.set} className="absolute w-[15%] -translate-x-1/2 -translate-y-1/2" style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%` }} />
           ))}
           {children}
         </div>

@@ -1,3 +1,4 @@
+import type { BadgeSet } from "@/lib/badges/model";
 import Link from "next/link";
 import { BinderCover } from "./binder-cover";
 import { GoalMeter } from "./goal-meter";
@@ -9,7 +10,7 @@ interface BinderTileProps {
   coverDesign?: string;
   /** Master Set progress, for goal binders. */
   goal?: { have: number; need: number };
-  badges?: { id: string; x: number; y: number }[];
+  badges?: { id: string; set: BadgeSet | null; x: number; y: number }[];
   cardCount: number;
   capacity: number;
   pockets: number;

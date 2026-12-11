@@ -2,16 +2,20 @@
 
 import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from "react";
-import { BadgeStar } from "@/components/binders/badge-star";
-import type { EarnedBadge } from "@/lib/badges/queries";
+import { MetalBadge } from "@/components/badges/metal-badge";
+import type { EarnedBadge } from "@/lib/badges/model";
 import type { BadgeScene } from "./scene";
 
 const PER_TRAY = 12;
 
 const when = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
-/** The Badge Box: opens by itself; each badge can be picked up, turned around and put back. */
-export function BadgeBox({ badges }: { badges: EarnedBadge[] }) {
+/**
+ * The Badge Box: opens by itself; each badge can be picked up, turned around
+ * and put back. `owner` is whose it is, if not the viewer's; `start` a badge
+ * to pick up at once.
+ */
+export function BadgeBox({ badges, owner, start }: { badges: EarnedBadge[]; owner?: string; start?: string }) {
   const stage = useRef<HTMLDivElement>(null);
   const scene = useRef<BadgeScene | null>(null);
   const putBack = useRef<HTMLButtonElement>(null);
@@ -26,13 +30,18 @@ export function BadgeBox({ badges }: { badges: EarnedBadge[] }) {
   const index = badge ? badges.indexOf(badge) : -1;
 
   const fill = useEffectEvent(() =>
-    scene.current?.show(shown.map((b) => ({ id: b.id, engraving: [b.name.toUpperCase(), ...(b.setName ? [b.setName] : []), when(b.earnedAt)] }))),
+    scene.current?.show(shown.map((b) => ({ id: b.id, set: b.set, engraving: [b.name.toUpperCase(), ...(b.set ? [b.set.name] : []), when(b.earnedAt)] }))),
   );
+
+  const pickFirst = useEffectEvent(() => {
+    if (start && !held && badges.some((b) => b.id === start)) pick(start);
+  });
 
   useEffect(() => {
     const parent = stage.current;
     if (!parent) return;
     let gone = false;
+    let opening: ReturnType<typeof setTimeout> | undefined;
     // A canvas of its own each time: one given back to the graphics card can't be used again.
     const canvas = document.createElement("canvas");
     canvas.className = "block h-full w-full select-none";
@@ -55,10 +64,13 @@ export function BadgeBox({ badges }: { badges: EarnedBadge[] }) {
         scene.current = new BadgeScene(canvas, { onInspect: setHeld });
         fill();
         setState("ready");
+        // Once the lid is up.
+        opening = setTimeout(pickFirst, 1900);
       })
       .catch(fail);
     return () => {
       gone = true;
+      clearTimeout(opening);
       scene.current?.stop();
       scene.current = null;
       canvas.remove();
@@ -134,7 +146,7 @@ export function BadgeBox({ badges }: { badges: EarnedBadge[] }) {
               <>
                 <p className="font-serif text-xl font-semibold tracking-wide text-[#f3d692] sm:text-2xl">{badge.name}</p>
                 <p className="text-sm">
-                  {badge.setName && <>{badge.setName} · </>}
+                  {badge.set && <>{badge.set.name} · </>}
                   <span className="text-muted">earned {when(badge.earnedAt)}</span>
                 </p>
               </>
@@ -171,9 +183,9 @@ export function BadgeBox({ badges }: { badges: EarnedBadge[] }) {
                 disabled={state !== "ready"}
                 className="flex w-full items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-left transition-colors enabled:hover:border-[#c9973c]/70 enabled:hover:bg-surface-2"
               >
-                <BadgeStar className="h-10 w-10 shrink-0" />
+                <MetalBadge set={b.set} className="h-12 w-12 shrink-0" />
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium">{b.setName ?? b.name}</span>
+                  <span className="block truncate text-sm font-medium">{b.set?.name ?? b.name}</span>
                   <span className="block truncate text-xs text-muted">
                     {b.name} · {when(b.earnedAt)}
                   </span>
@@ -182,6 +194,8 @@ export function BadgeBox({ badges }: { badges: EarnedBadge[] }) {
             </li>
           ))}
         </ul>
+      ) : owner ? (
+        <p className="text-sm text-muted">{owner} hasn&apos;t earned a badge yet.</p>
       ) : (
         <p className="text-sm text-muted">
           <span className="font-medium text-[#f3d692]">Your box is waiting for its first badge.</span>{" "}

@@ -1,5 +1,7 @@
 import "server-only";
 import { getCurrentUser, requireUser } from "@/lib/auth";
+import type { BadgeSet } from "@/lib/badges/model";
+import { BADGE_SET_FIELDS, badgeSet } from "@/lib/badges/queries";
 import type { ProfileSummary, PublicProfile } from "@/lib/profiles/model";
 import { getProfilesById } from "@/lib/profiles/queries";
 import { userDb } from "@/lib/supabase/server";
@@ -17,11 +19,11 @@ export interface BinderSummary extends Binder {
 }
 
 // Binder rows with their filled-pocket and target counts.
-const SUMMARY = "*, binder_slots(count), binder_targets(count), binder_badges(user_badge_id, x, y, earned:user_badges(badge_code))";
+const SUMMARY = `*, binder_slots(count), binder_targets(count), binder_badges(user_badge_id, x, y, earned:user_badges(badge_code, set:card_sets(${BADGE_SET_FIELDS})))` as const;
 type CountedRow = Binder & {
   binder_slots: { count: number }[];
   binder_targets: { count: number }[];
-  binder_badges: { user_badge_id: string; x: number; y: number; earned: { badge_code: string } | null }[];
+  binder_badges: { user_badge_id: string; x: number; y: number; earned: { badge_code: string; set: Parameters<typeof badgeSet>[0] } | null }[];
 };
 
 function summarize({ binder_slots, binder_targets, binder_badges, ...binder }: CountedRow): BinderSummary {
@@ -29,7 +31,7 @@ function summarize({ binder_slots, binder_targets, binder_badges, ...binder }: C
     ...binder,
     card_count: binder_slots[0]?.count ?? 0,
     goal_count: binder_targets[0]?.count ?? 0,
-    badges: binder_badges.flatMap((b) => (b.earned ? [{ id: b.user_badge_id, badge: b.earned.badge_code, x: b.x, y: b.y }] : [])),
+    badges: binder_badges.flatMap((b) => (b.earned ? [{ id: b.user_badge_id, badge: b.earned.badge_code, set: badgeSet(b.earned.set), x: b.x, y: b.y }] : [])),
   };
 }
 
@@ -225,7 +227,16 @@ export async function getBinderByLink(token: string): Promise<LinkedBinder | nul
   const db = await userDb();
   const { data, error } = await db.rpc("get_shared_binder", { p_token: token });
   if (error) throw new Error(`Loading shared binder failed: ${error.message}`);
-  return parseLinkedBinder(data);
+  const binder = parseLinkedBinder(data);
+  if (!binder || binder.badges.length === 0) return binder;
+  // Which sets its badges are from, where the visitor may see that.
+  const { data: earned, error: badgesError } = await db
+    .from("user_badges")
+    .select(`id, set:card_sets(${BADGE_SET_FIELDS})`)
+    .in("id", binder.badges.map((b) => b.id));
+  if (badgesError) throw new Error(`Loading badges failed: ${badgesError.message}`);
+  const sets = new Map(earned.map((b) => [b.id, badgeSet(b.set)]));
+  return { ...binder, badges: binder.badges.map((b) => ({ ...b, set: sets.get(b.id) ?? null })) };
 }
 
 // The RPC returns JSON; check its shape rather than trusting a cast.
@@ -300,7 +311,7 @@ function parseLinkedBinder(data: unknown): LinkedBinder | null {
     const x = fraction(raw.x);
     const y = fraction(raw.y);
     if (!badgeId || !badge || x === null || y === null) continue;
-    badges.push({ id: badgeId, badge, x, y });
+    badges.push({ id: badgeId, badge, set: null, x, y });
   }
 
   return {
@@ -377,6 +388,8 @@ export interface PlacedBadge {
   /** The earned badge's id. */
   id: string;
   badge: string;
+  /** The set it was earned with. */
+  set: BadgeSet | null;
   x: number;
   y: number;
 }

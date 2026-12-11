@@ -10,6 +10,7 @@ export const WOOD = 2;
 export const HAMMERED = 3;
 export const PRINTED = 4;
 export const FLOOR = 5;
+export const EMBLEM = 6;
 
 export interface Material {
   color: Vec3;
@@ -59,7 +60,7 @@ void main(){
 const FRAGMENT = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
 in vec3 vPos, vNormal, vLocal, vLocalN; in vec2 vUv; in float vOpen; in vec4 vShade;
-uniform vec3 uColor, uEye, uLamp, uSun; uniform float uMetal, uRough, uCoat, uLampPower, uShadows; uniform int uKind;
+uniform mat4 uModel; uniform vec3 uColor, uEye, uLamp, uSun; uniform float uMetal, uRough, uCoat, uLampPower, uShadows; uniform int uKind;
 uniform sampler2DShadow uShadow; uniform sampler2D uTexture;
 out vec4 color;
 
@@ -110,7 +111,7 @@ float shine(float NoH, float rough){ float a = rough*rough; float a2 = a*a + 1e-
 
 void main(){
   vec3 N = normalize(vNormal), V = normalize(uEye - vPos), base = uColor;
-  float rough = uRough, open = vOpen;
+  float rough = uRough, metal = uMetal, open = vOpen;
   if (uKind == 1) {
     N = normalize(N + noise3(vLocal * 90.) * .34 + noise3(vLocal * 7.) * .14);
     base *= .82 + .36 * noise(vLocal * 2.2);
@@ -123,13 +124,22 @@ void main(){
     N = normalize(N + noise3(vLocal * 26.) * .5);
   } else if (uKind == 4) {
     base *= pow(texture(uTexture, vUv).rgb, vec3(2.2));
+  } else if (uKind == 6) {
+    // An icon in gold, its white parts in silver, on an enamel field.
+    vec3 t = texture(uTexture, vUv).rgb;
+    vec2 tilt = t.rg * 2. - 1.;
+    N = normalize(mat3(uModel) * vec3(tilt, sqrt(max(1. - dot(tilt, tilt), .05))));
+    float raised = smoothstep(.12, .4, t.b);
+    N = normalize(N + noise3(vLocal * 60.) * .1 * (1. - raised));
+    base = mix(base * 1.2 + .01, mix(vec3(1.,.72,.3), vec3(.93,.93,.95), smoothstep(.6, .95, t.b)), raised);
+    metal = mix(uMetal, 1., raised);
   } else if (uMetal > .5) {
     // Fine wear, so light doesn't slide over it perfectly.
     N = normalize(N + noise3(vLocal * 2.6) * .10 + noise3(vLocal * 9.) * .025 + noise3(vLocal * vec3(150., 6., 150.)) * .02);
     rough += .08 * noise(vLocal * 14.);
   }
   float NoV = max(dot(N, V), .02);
-  vec3 R = reflect(-V, N), F0 = mix(vec3(.04), base, uMetal);
+  vec3 R = reflect(-V, N), F0 = mix(vec3(.04), base, metal);
   // How much a surface mirrors its surroundings (Karis' approximation).
   vec4 r = rough * vec4(-1.,-.0275,-.572,.022) + vec4(1.,.0425,1.04,-.04);
   float a004 = min(r.x*r.x, exp2(-9.28*NoV)) * r.x + r.y;
@@ -139,7 +149,7 @@ void main(){
   vec3 sunColor = vec3(2.5,2.3,2.0);
   float NoL = max(dot(N, uSun), 0.), sh = shadow();
   float NoH = max(dot(N, normalize(uSun + V)), 0.);
-  vec3 diffuse = base * (1. - uMetal);
+  vec3 diffuse = base * (1. - metal);
   vec3 lit = diffuse * (around(N) * open + sunColor * NoL * sh * .55);
   lit += studio(R, rough) * mirror * mix(.35, 1., open) * mix(.72, 1., sh);
   lit += sunColor * mirror * min(shine(NoH, max(rough, .12)), 8.) * NoL * sh * .25;
@@ -171,8 +181,6 @@ precision highp float; uniform float uVeil; out vec4 color; void main(){ color =
 const DEPTH_FRAGMENT = `#version 300 es
 precision highp float; void main(){}`;
 
-const SHADOW_SIZE = 2048;
-
 export class Renderer {
   private gl: WebGL2RenderingContext;
   private main: Program;
@@ -189,6 +197,7 @@ export class Renderer {
     private canvas: HTMLCanvasElement,
     sun: Vec3,
     reach: number,
+    private shadowSize = 2048,
   ) {
     const gl = canvas.getContext("webgl2", { alpha: true, antialias: true, premultipliedAlpha: true });
     if (!gl) throw new Error("WebGL2 is not available.");
@@ -202,7 +211,7 @@ export class Renderer {
 
     this.shadowMap = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.shadowMap);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW_SIZE, SHADOW_SIZE);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, shadowSize, shadowSize);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -254,7 +263,7 @@ export class Renderer {
     const { gl } = this;
     // What the lamp can see, for shadows.
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowBuffer);
-    gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
+    gl.viewport(0, 0, this.shadowSize, this.shadowSize);
     gl.disable(gl.BLEND);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.POLYGON_OFFSET_FILL);

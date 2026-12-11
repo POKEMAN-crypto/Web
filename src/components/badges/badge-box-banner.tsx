@@ -1,14 +1,17 @@
 import Link from "next/link";
-import { BadgeStar } from "@/components/binders/badge-star";
+import type { EarnedBadge } from "@/lib/badges/model";
+import { MetalBadge } from "./metal-badge";
 
-/** The way from the Collection to the Badge Box: a velvet-lined strip with the newest places in it. */
-export function BadgeBoxBanner({ count }: { count: number }) {
+/** The way from the Collection to the Badge Box: a velvet-lined strip with the newest badges in it. */
+export function BadgeBoxBanner({ badges }: { badges: EarnedBadge[] }) {
+  const count = badges.length;
+  const newest = badges.slice(-3).reverse();
   return (
     <Link href="/badges" className="badge-banner group relative flex items-center gap-4 overflow-hidden rounded-2xl p-4 sm:gap-6 sm:px-7 sm:py-5">
       <span aria-hidden="true" className="flex shrink-0 gap-2">
         {[0, 1, 2].map((i) => (
           <span key={i} className={`badge-banner__place grid h-14 w-14 place-items-center rounded-full sm:h-16 sm:w-16 ${i ? "max-sm:hidden" : ""}`}>
-            {i < count && <BadgeStar className="h-11 w-11 transition-transform duration-300 motion-safe:group-hover:scale-110 sm:h-12 sm:w-12" />}
+            {newest[i] && <MetalBadge set={newest[i].set} className="h-13 w-13 transition-transform duration-300 motion-safe:group-hover:scale-110 sm:h-15 sm:w-15" />}
           </span>
         ))}
       </span>

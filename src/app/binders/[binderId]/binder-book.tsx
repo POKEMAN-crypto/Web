@@ -16,6 +16,7 @@ import { createPortal } from "react-dom";
 import { CardImage } from "@/components/cards/card-image";
 import { CardSleeve } from "@/components/cards/card-sleeve";
 import { foilFor } from "@/lib/cards/foil";
+import { MetalBadge } from "@/components/badges/metal-badge";
 import { BadgeStar } from "@/components/binders/badge-star";
 import { CoverEmblem } from "@/components/binders/cover-emblem";
 import { GoalMeter } from "@/components/binders/goal-meter";
@@ -1022,7 +1023,7 @@ function CoverBadges({ badges, onMove }: { badges: PlacedBadge[]; onMove?: (id: 
         if (!onMove) {
           return (
             <span key={b.id} role="img" aria-label="Master Set Star" className={place} style={style}>
-              <BadgeStar className="block w-full" />
+              <MetalBadge set={b.set} className="block w-full" />
             </span>
           );
         }
@@ -1069,7 +1070,7 @@ function CoverBadges({ badges, onMove }: { badges: PlacedBadge[]; onMove?: (id: 
               onMove(b.id, clampBadge(b.x + dx), clampBadge(b.y + dy));
             }}
           >
-            <BadgeStar className="pointer-events-none block w-full" />
+            <MetalBadge set={b.set} className="pointer-events-none block w-full" />
           </button>
         );
       })}

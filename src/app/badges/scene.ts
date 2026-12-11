@@ -1,5 +1,7 @@
 // The Badge Box in motion: opening, picking badges up and turning them over.
 
+import { Medals } from "@/lib/badges/medal";
+import type { BadgeSet } from "@/lib/badges/model";
 import {
   add,
   basisOf,
@@ -23,12 +25,13 @@ import {
   type Quat,
   type Vec3,
 } from "@/lib/webgl/math";
-import { FLOOR, HAMMERED, PRINTED, Renderer, VELVET, WOOD, type Draw, type Material, type Mesh } from "@/lib/webgl/renderer";
+import { FLOOR, PRINTED, Renderer, VELVET, WOOD, type Draw, type Material, type Mesh } from "@/lib/webgl/renderer";
 import { sheet, type Shape } from "@/lib/webgl/shapes";
-import { BADGE_SIZE, BOX_HEIGHT, LID_OPEN, badgeBox, boxCorners, masterSetStar, type BoxModel, type BoxPart } from "./models";
+import { BADGE_SIZE, BOX_HEIGHT, LID_OPEN, badgeBox, boxCorners, type BoxModel, type BoxPart } from "./models";
 
 export interface SceneBadge {
   id: string;
+  set: BadgeSet | null;
   /** Lines engraved on its back. */
   engraving: string[];
 }
@@ -45,9 +48,6 @@ const X: Vec3 = [1, 0, 0];
 const Y: Vec3 = [0, 1, 0];
 const FIELD = Math.tan((30 * Math.PI) / 360);
 
-const GOLD: Material = { color: [1, 0.7, 0.28], metal: 1, rough: 0.16 };
-const SILVER: Material = { color: [0.9, 0.91, 0.94], metal: 1, rough: 0.2 };
-const ANTIQUE: Material = { color: [0.34, 0.15, 0.045], metal: 1, rough: 0.42, kind: HAMMERED };
 const BRASS: Material = { color: [0.92, 0.62, 0.25], metal: 1, rough: 0.27 };
 const WOODEN: Material = { color: [0.085, 0.019, 0.012], metal: 0, rough: 0.45, coat: 1, kind: WOOD };
 const VELVETY: Material = { color: [0.21, 0.004, 0.014], metal: 0, rough: 0.95, kind: VELVET };
@@ -70,7 +70,7 @@ export class BadgeScene {
   private lid: Meshes | null = null;
   private plaque: Mesh | null = null;
   private cols = 0;
-  private star: { mesh: Mesh; material: Material }[];
+  private medals: Medals;
   private table: Mesh;
   private plaqueMaterial: Material;
   private engraved: Material;
@@ -118,14 +118,8 @@ export class BadgeScene {
     private events: Events,
   ) {
     this.renderer = new Renderer(canvas, [-0.5, 1.15, 0.62], 11);
-    const star = masterSetStar();
     this.engraved = { color: [1, 0.72, 0.32], metal: 1, rough: 0.3, kind: PRINTED, texture: this.renderer.texture(engraving([])) };
-    this.star = [
-      { mesh: this.renderer.mesh(star.gold), material: GOLD },
-      { mesh: this.renderer.mesh(star.silver), material: SILVER },
-      { mesh: this.renderer.mesh(star.antique), material: ANTIQUE },
-      { mesh: this.renderer.mesh(star.plate), material: this.engraved },
-    ];
+    this.medals = new Medals(this.renderer);
     // Its texture place runs from -1 to 1, so it can fade out toward the edge.
     const table = sheet(44, 44);
     for (let i = 0; i < table.points.length; i += 9) {
@@ -172,6 +166,14 @@ export class BadgeScene {
   show(list: SceneBadge[]) {
     this.list = list;
     this.place();
+    for (const { set } of list.slice(0, PLACES)) {
+      if (!set) continue;
+      this.medals.prepare(set).then(
+        (news) => news && this.wake(),
+        // It stays a plain star.
+        () => {},
+      );
+    }
     this.wake();
   }
 
@@ -470,8 +472,7 @@ export class BadgeScene {
     draws.push({ mesh: plaque, material: this.plaqueMaterial, at: still });
     const held: Draw[] = [];
     for (const b of this.badges) {
-      const at = this.badgeAt(b);
-      for (const { mesh, material } of this.star) (b.up > 0 ? held : draws).push({ mesh, material, at });
+      (b.up > 0 ? held : draws).push(...this.medals.parts(b.set, this.badgeAt(b), this.engraved));
     }
 
     this.renderer.draw({
