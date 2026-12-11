@@ -1,19 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useState, useTransition } from "react";
 import { HoloCard } from "@/components/cards/holo-card";
+import { PocketPrice } from "@/components/prices/price-panel";
 import { Modal } from "@/components/ui/modal";
-import { CONDITIONS, availableVariants, variantLabel } from "@/lib/binders/model";
+import { CONDITIONS, availableVariants, parseCondition, parseVariant, variantLabel } from "@/lib/binders/model";
 import type { SlotCard } from "@/lib/binders/queries";
 import type { BoxCardItem } from "@/lib/boxes/model";
 import { foilFor } from "@/lib/cards/foil";
 import { splitId } from "@/lib/catalogue/constants";
+import type { CardPrice } from "@/lib/prices/model";
 import { removeBoxItem, updateCard, type BoxResult } from "../actions";
 
 interface BoxCardDialogProps {
   item: BoxCardItem;
   card: SlotCard;
+  price: CardPrice | null;
   rowCount: number;
   /** The cards in front of and behind this one in its row. */
   previous: string | null;
@@ -24,9 +27,12 @@ interface BoxCardDialogProps {
 }
 
 /** A card pulled out of the box: large and tiltable, with its details. */
-export function BoxCardDialog({ item, card, rowCount, previous, next, onStep, onMove, onClose }: BoxCardDialogProps) {
-  const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+export function BoxCardDialog({ item, card, price, rowCount, previous, next, onStep, onMove, onClose }: BoxCardDialogProps) {
+  // Both belong to the card they came up for; the dialog stays open from card to card.
+  const [confirmingId, setConfirming] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
+  const confirming = confirmingId === item.id;
+  const error = failed?.id === item.id ? failed.message : null;
   const [pending, startTransition] = useTransition();
   const conditionId = useId();
   const variantId = useId();
@@ -36,8 +42,29 @@ export function BoxCardDialog({ item, card, rowCount, previous, next, onStep, on
   const select = "h-10 w-full rounded-lg border border-border bg-background px-2 text-sm focus:border-focus focus:outline-none disabled:opacity-60";
   const button = "rounded-lg border border-border px-3 py-2 text-sm hover:bg-surface-2 disabled:opacity-40";
 
-  function run(action: () => Promise<BoxResult>, after?: () => void) {
-    setError(null);
+  // Arrow keys leaf through the row, except while choosing from a list.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLSelectElement || e.altKey || e.ctrlKey || e.metaKey) return;
+      const id = e.key === "ArrowLeft" ? previous : e.key === "ArrowRight" ? next : null;
+      if (!id) return;
+      e.preventDefault();
+      onStep(id);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [previous, next, onStep]);
+
+  /** Takes the card out and goes on to the next one. */
+  function takeOut() {
+    const id = item.id;
+    const then = next ?? previous;
+    if (then) onStep(then);
+    run(() => removeBoxItem(id), then ? undefined : onClose, then ?? id);
+  }
+
+  function run(action: () => Promise<BoxResult>, after?: () => void, showOn = item.id) {
+    setFailed(null);
     startTransition(async () => {
       let result: BoxResult;
       try {
@@ -45,7 +72,7 @@ export function BoxCardDialog({ item, card, rowCount, previous, next, onStep, on
       } catch {
         result = { ok: false, error: "That didn't work. Check your connection and try again." };
       }
-      if (!result.ok) setError(result.error);
+      if (!result.ok) setFailed({ id: showOn, message: result.error });
       else after?.();
     });
   }
@@ -55,6 +82,7 @@ export function BoxCardDialog({ item, card, rowCount, previous, next, onStep, on
       <div className="grid items-start gap-6 sm:grid-cols-[minmax(0,300px)_1fr]">
         <div className="mx-auto w-full max-w-[300px] space-y-3 py-2">
           <HoloCard
+            key={item.id}
             imageUrl={card.image_url}
             imageSource={card.image_source}
             hdUrl={card.image_hd_url}
@@ -75,6 +103,12 @@ export function BoxCardDialog({ item, card, rowCount, previous, next, onStep, on
         </div>
         <div className="space-y-5">
           <p className="text-sm text-muted">{[card.set_name, card.rarity].filter(Boolean).join(" · ")}</p>
+          <PocketPrice
+            cardmarketId={card.cardmarket_id ?? null}
+            price={price}
+            variant={parseVariant(item.variant) ?? "normal"}
+            condition={parseCondition(item.condition) ?? "NM"}
+          />
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <label htmlFor={conditionId} className="block text-xs text-muted">
@@ -144,17 +178,17 @@ export function BoxCardDialog({ item, card, rowCount, previous, next, onStep, on
                 <button
                   type="button"
                   disabled={pending}
-                  onClick={() => run(() => removeBoxItem(item.id), onClose)}
+                  onClick={takeOut}
                   className="rounded-lg bg-danger/15 px-3 py-2 font-medium text-danger hover:bg-danger/25 disabled:opacity-60"
                 >
                   Yes, take it out
                 </button>
-                <button type="button" onClick={() => setConfirming(false)} className="px-2 py-2 text-muted hover:text-foreground">
+                <button type="button" onClick={() => setConfirming(null)} className="px-2 py-2 text-muted hover:text-foreground">
                   No
                 </button>
               </span>
             ) : (
-              <button type="button" onClick={() => setConfirming(true)} className="rounded-lg px-3 py-2 text-sm text-danger hover:bg-danger/10">
+              <button type="button" onClick={() => setConfirming(item.id)} className="rounded-lg px-3 py-2 text-sm text-danger hover:bg-danger/10">
                 Take out of the box
               </button>
             )}

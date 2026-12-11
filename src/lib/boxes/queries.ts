@@ -1,6 +1,8 @@
 import "server-only";
 import { requireUser } from "@/lib/auth";
 import type { SlotCard } from "@/lib/binders/queries";
+import type { CardPrice } from "@/lib/prices/model";
+import { getPrices } from "@/lib/prices/queries";
 import { userDb } from "@/lib/supabase/server";
 import type { BoxItem } from "./model";
 
@@ -42,6 +44,8 @@ export interface BoxContents {
   items: BoxItem[];
   /** Every card in the box, by id. */
   cards: Record<string, SlotCard>;
+  /** Cardmarket prices, by product number. */
+  prices: Record<number, CardPrice>;
 }
 
 /** One of the user's boxes with everything in it, or null if it doesn't exist or isn't theirs. */
@@ -80,5 +84,7 @@ export async function getMyBox(boxId: string): Promise<BoxContents | null> {
     if (cardsError) throw new Error(`Loading cards failed: ${cardsError.message}`);
     for (const { set, ...card } of data) cards[card.id] = { ...card, set_name: set?.name ?? null };
   }
-  return { ...box, items, cards };
+  const prices: Record<number, CardPrice> = {};
+  for (const price of await getPrices(Object.values(cards).flatMap((c) => c.cardmarket_id ?? []))) prices[price.cardmarket_id] = price;
+  return { ...box, items, cards, prices };
 }

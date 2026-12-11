@@ -38,26 +38,43 @@ const scaleAt = (cam: Camera, z: number) => cam.f / (EYE_DISTANCE + z);
 const toX = (cam: Camera, x: number, s: number) => cam.cx + (x - cam.eyeX) * s;
 const toY = (cam: Camera, y: number, s: number) => cam.horizon + (cam.eyeY - y) * s;
 
-/** A camera that fits the whole box, or one row (with its neighbours peeking in), into w × h pixels. */
+/** Room under the box for the buttons in front of its rows. */
+const TABLE = 62;
+
+/** A camera that fits the whole box into w × h pixels, or (close up) just one row. */
 export function fitCamera(w: number, h: number, rows: number, focus: number | null): Camera {
-  const margin = 10;
-  const tall = CARD_H + LIFT + 10;
+  const close = focus !== null;
+  const tall = CARD_H + (close ? 22 : LIFT + 10);
   const far = EYE_DISTANCE / (EYE_DISTANCE + ROW_L);
-  const wide = focus === null ? boxWidth(rows) + 16 : ROW_W + 44;
-  // High enough above the cards to look down the rows.
-  const eyeY = 330;
-  const s0 = Math.min(w / wide, (h - 2 * margin) / (eyeY * (1 - far) + tall * far));
+  const wide = close ? ROW_W + 2 * WALL + 16 : boxWidth(rows) + 16;
+  // How high the camera hangs, and the lowest point that must be in view. Close
+  // up, the bottom of the front wall runs out of the picture.
+  const eye = close ? 250 : 330;
+  const low = !close ? 0 : w < 640 ? 18 : 32;
+  const floor = close ? h : h - TABLE;
+  const room = floor - 10;
+  const s0 = Math.min(w / wide, room / (eye - low - (eye - tall) * far));
   const s1 = s0 * far;
-  const y = Math.min(480, Math.max(eyeY, (h - 2 * margin - tall * s1) / (s0 - s1)));
-  const used = y * (s0 - s1) + tall * s1;
+  // With height to spare, look from higher up.
+  const eyeY = Math.min(480, Math.max(eye, (room + low * s0 - tall * s1) / (s0 - s1)));
+  const used = (eyeY - low) * s0 - (eyeY - tall) * s1;
   return {
     f: s0 * EYE_DISTANCE,
-    // A row's own middle, leaning toward the box's so an outer row doesn't leave half the view empty.
-    eyeX: focus === null ? boxWidth(rows) / 2 : (rowLeft(focus) + ROW_W / 2) * 0.82 + (boxWidth(rows) / 2) * 0.18,
-    eyeY: y,
+    eyeX: close ? rowLeft(focus) + ROW_W / 2 : boxWidth(rows) / 2,
+    eyeY,
     cx: w / 2,
-    horizon: h - Math.max(margin, (h - used) / 2) - y * s0,
+    horizon: floor - Math.max(0, (room - used) / 2) - (eyeY - low) * s0,
   };
+}
+
+/** Where the buttons in front of the rows go: each row's middle and width, and the foot of the box. */
+export function rowSpots(cam: Camera, rows: number): { x: number; width: number; y: number }[] {
+  const s = scaleAt(cam, -WALL);
+  return Array.from({ length: rows }, (_, r) => ({
+    x: toX(cam, rowLeft(r) + ROW_W / 2, s),
+    width: (ROW_W + WALL) * s,
+    y: toY(cam, 0, s),
+  }));
 }
 
 /** Where item i of n stands. */
@@ -78,17 +95,17 @@ export function hash01(text: string): number {
 // What's under the pointer
 // ---------------------------------------------------------------------------
 
-/** The row and depth a point on the canvas is over, at the height of the cards' tops. */
-export function pointToPlace(cam: Camera, rows: number, px: number, py: number): { row: number; z: number } | null {
+/** The row and depth a point on the canvas is over, at the height of the cards' tops. Close up, always the row in view. */
+export function pointToPlace(cam: Camera, rows: number, px: number, py: number, only: number | null): { row: number; z: number } | null {
   const s = (py - cam.horizon) / (cam.eyeY - CARD_H);
   if (s <= 0) return null;
   const z = cam.f / s - EYE_DISTANCE;
-  if (z > ROW_L + 60) return null;
+  if (only !== null) return { row: only, z };
+  // Past the back wall, or below the box's front edge.
+  if (z > ROW_L + 60 || py > toY(cam, 0, scaleAt(cam, -WALL))) return null;
   const at = scaleAt(cam, Math.min(ROW_L, Math.max(0, z)));
   const x = cam.eyeX + (px - cam.cx) / at;
   if (x < 0 || x > boxWidth(rows)) return null;
-  // Below the box's front edge.
-  if (py > toY(cam, 0, scaleAt(cam, -WALL))) return null;
   return { row: Math.min(rows - 1, Math.max(0, Math.floor((x - WALL / 2) / (ROW_W + WALL)))), z };
 }
 
@@ -98,8 +115,8 @@ export function indexAt(z: number, n: number): number {
 }
 
 /** The card at a point: its row and index, or null past the last card. */
-export function cardAt(cam: Camera, rows: BoxItem[][], px: number, py: number): { row: number; index: number } | null {
-  const place = pointToPlace(cam, rows.length, px, py);
+export function cardAt(cam: Camera, rows: BoxItem[][], px: number, py: number, only: number | null): { row: number; index: number } | null {
+  const place = pointToPlace(cam, rows.length, px, py, only);
   if (!place) return null;
   const items = rows[place.row];
   if (items.length === 0 || place.z > itemZ(items.length - 1, items.length) + 30) return null;
@@ -112,9 +129,10 @@ export function cardAt(cam: Camera, rows: BoxItem[][], px: number, py: number): 
 }
 
 /** The divider whose tab is at a point (the nearest one). */
-export function dividerAt(cam: Camera, rows: BoxItem[][], px: number, py: number): { row: number; index: number } | null {
+export function dividerAt(cam: Camera, rows: BoxItem[][], px: number, py: number, only: number | null): { row: number; index: number } | null {
   let best: { row: number; index: number; z: number } | null = null;
   rows.forEach((items, row) => {
+    if (only !== null && row !== only) return;
     items.forEach((item, index) => {
       if (item.kind !== "divider") return;
       const z = itemZ(index, items.length);
@@ -150,13 +168,17 @@ export interface Scene {
   name: string;
   rows: BoxItem[][];
   motion: Map<string, ItemMotion>;
+  /** Draw just this row, as a box of its own; null draws the whole box. */
+  only: number | null;
   activeId: string | null;
+  /** The pointer has rested on the active card: worth loading a sharp picture. */
+  resting: boolean;
   hoverDividerId: string | null;
   dragId: string | null;
   grain: CanvasPattern | null;
   font: string;
   /** The card's picture once loaded; asking for it starts loading it. */
-  image: (cardId: string, urgent: boolean) => HTMLImageElement | null;
+  image: (cardId: string, urgent: boolean, sharp?: boolean) => HTMLImageElement | null;
   cardName: (cardId: string) => string;
 }
 
@@ -231,16 +253,18 @@ export function drawScene(ctx: Ctx, scene: Scene) {
   const { cam, width, height, rows } = scene;
   const n = rows.length;
   const box = boxColor(scene.color);
-  ctx.clearRect(0, 0, width, height);
 
   const near = scaleAt(cam, 0);
   const front = scaleAt(cam, -WALL);
   const back = scaleAt(cam, ROW_L);
-  const W = boxWidth(n);
+  const only = scene.only;
+  const [xa, xb] = extent(n, only);
+  const W = xb - xa;
 
   // Soft shadow on the table.
   const shadowY = toY(cam, 0, front);
-  const shadow = ctx.createRadialGradient(cam.cx, 0, 0, cam.cx, 0, (W * front) / 1.7);
+  const middle = toX(cam, (xa + xb) / 2, front);
+  const shadow = ctx.createRadialGradient(middle, 0, 0, middle, 0, (W * front) / 1.7);
   shadow.addColorStop(0, "rgba(0,0,0,0.75)");
   shadow.addColorStop(1, "rgba(0,0,0,0)");
   ctx.save();
@@ -252,10 +276,10 @@ export function drawScene(ctx: Ctx, scene: Scene) {
 
   // Floor and back wall, inside.
   quad(ctx, [
-    [toX(cam, 0, near), toY(cam, 0, near)],
-    [toX(cam, W, near), toY(cam, 0, near)],
-    [toX(cam, W, back), toY(cam, 0, back)],
-    [toX(cam, 0, back), toY(cam, 0, back)],
+    [toX(cam, xa, near), toY(cam, 0, near)],
+    [toX(cam, xb, near), toY(cam, 0, near)],
+    [toX(cam, xb, back), toY(cam, 0, back)],
+    [toX(cam, xa, back), toY(cam, 0, back)],
   ]);
   ctx.fillStyle = box.inside;
   ctx.fill();
@@ -265,7 +289,7 @@ export function drawScene(ctx: Ctx, scene: Scene) {
   ctx.fillStyle = floor;
   ctx.fill();
 
-  const bx = toX(cam, 0, back);
+  const bx = toX(cam, xa, back);
   const bTop = toY(cam, WALL_H, back);
   ctx.fillStyle = box.inside;
   ctx.fillRect(bx, bTop, W * back, WALL_H * back);
@@ -279,7 +303,7 @@ export function drawScene(ctx: Ctx, scene: Scene) {
 
   // Rows from the outside in, so nearer rows cover farther ones; each row's
   // outer wall goes in before its cards.
-  const eyeRow = Math.min(n - 1, Math.max(0, Math.floor((cam.eyeX - WALL / 2) / (ROW_W + WALL))));
+  const eyeRow = only ?? Math.min(n - 1, Math.max(0, Math.floor((cam.eyeX - WALL / 2) / (ROW_W + WALL))));
   const leftWall = (r: number) => {
     drawSide(ctx, cam, rowLeft(r), box.inside, 0.18);
     drawRim(ctx, cam, rowLeft(r) - WALL, box.rim);
@@ -288,11 +312,11 @@ export function drawScene(ctx: Ctx, scene: Scene) {
     drawSide(ctx, cam, rowLeft(r) + ROW_W, box.inside, 0.3);
     drawRim(ctx, cam, rowLeft(r) + ROW_W, box.rim);
   };
-  for (let r = 0; r < eyeRow; r++) {
+  for (let r = only ?? 0; r < eyeRow; r++) {
     leftWall(r);
     drawRow(ctx, scene, r);
   }
-  for (let r = n - 1; r > eyeRow; r--) {
+  for (let r = only ?? n - 1; r > eyeRow; r--) {
     rightWall(r);
     drawRow(ctx, scene, r);
   }
@@ -302,14 +326,28 @@ export function drawScene(ctx: Ctx, scene: Scene) {
 
   drawFront(ctx, scene);
 
-  // The card in hand goes over everything.
-  if (scene.activeId !== null) {
-    for (let r = 0; r < n; r++) {
-      const i = rows[r].findIndex((item) => item.id === scene.activeId);
-      if (i >= 0) drawActive(ctx, scene, r, i);
-    }
-  }
+  // Cards in hand (and ones still sinking back) go over everything, highest last.
+  const up: { row: number; index: number; lift: number }[] = [];
+  rows.forEach((items, row) => {
+    if (only !== null && row !== only) return;
+    items.forEach((item, index) => {
+      if (isUp(scene, item)) up.push({ row, index, lift: item.id === scene.activeId ? 2 : liftOf(scene, item) });
+    });
+  });
+  up.sort((a, b) => a.lift - b.lift);
+  for (const { row, index } of up) drawUp(ctx, scene, row, index);
 }
+
+/** The stretch of x a box drawing covers: all of it, or one row between its walls. */
+function extent(rows: number, only: number | null): [number, number] {
+  return only === null ? [0, boxWidth(rows)] : [rowLeft(only) - WALL, rowLeft(only) + ROW_W + WALL];
+}
+
+const liftOf = (scene: Scene, item: BoxItem) => scene.motion.get(item.id)?.lift ?? 0;
+
+/** Lifted far enough out of the row to be drawn in hand (its neighbours rise less). */
+const UP = 0.2;
+const isUp = (scene: Scene, item: BoxItem) => item.kind === "card" && (item.id === scene.activeId || liftOf(scene, item) > UP);
 
 function drawFront(ctx: Ctx, scene: Scene) {
   const { cam, rows } = scene;
@@ -317,9 +355,9 @@ function drawFront(ctx: Ctx, scene: Scene) {
   const box = boxColor(scene.color);
   const s = scaleAt(cam, -WALL);
   const inner = scaleAt(cam, 0);
-  const W = boxWidth(n);
-  const x0 = toX(cam, 0, s);
-  const x1 = toX(cam, W, s);
+  const [xa, xb] = extent(n, scene.only);
+  const x0 = toX(cam, xa, s);
+  const x1 = toX(cam, xb, s);
   const lip = toY(cam, LIP_H, s);
   const bottom = toY(cam, 0, s);
   const top = toY(cam, WALL_H, s);
@@ -327,8 +365,8 @@ function drawFront(ctx: Ctx, scene: Scene) {
   // The low wall's cut top.
   quad(ctx, [
     [x0, lip],
-    [toX(cam, 0, inner), toY(cam, LIP_H, inner)],
-    [toX(cam, W, inner), toY(cam, LIP_H, inner)],
+    [toX(cam, xa, inner), toY(cam, LIP_H, inner)],
+    [toX(cam, xb, inner), toY(cam, LIP_H, inner)],
     [x1, lip],
   ]);
   ctx.fillStyle = box.rim;
@@ -340,7 +378,7 @@ function drawFront(ctx: Ctx, scene: Scene) {
   ctx.beginPath();
   ctx.moveTo(x0, bottom);
   ctx.lineTo(x0, top);
-  for (let r = 0; r < n; r++) {
+  for (let r = scene.only ?? 0; r <= (scene.only ?? n - 1); r++) {
     const a = toX(cam, rowLeft(r) - WALL / 2, s);
     const b = toX(cam, rowLeft(r) + ROW_W + WALL / 2, s);
     ctx.lineTo(a + post - curve * 0.2, top);
@@ -370,10 +408,14 @@ function drawFront(ctx: Ctx, scene: Scene) {
   ctx.lineWidth = Math.max(1, 0.7 * s);
   ctx.stroke();
 
-  // The label stuck on the front.
-  const size = Math.min(26, Math.max(11, 11 * s));
-  ctx.font = `600 ${size}px ${scene.font}`;
+  // The label stuck on the front (close up, the buttons are there instead).
+  if (scene.only !== null) return;
   const room = Math.min(x1, scene.width) - Math.max(x0, 0) - 24;
+  let size = Math.min(26, Math.max(11, 11 * s));
+  ctx.font = `600 ${size}px ${scene.font}`;
+  // A long name gets smaller letters before it gets squeezed.
+  size = Math.max(10, Math.min(size, size * (room / (ctx.measureText(scene.name).width + size * 2))));
+  ctx.font = `600 ${size}px ${scene.font}`;
   const textW = Math.min(ctx.measureText(scene.name).width, room - size * 2);
   const lw = textW + size * 2;
   const lh = size * 1.9;
@@ -424,7 +466,7 @@ function drawRow(ctx: Ctx, scene: Scene, row: number) {
   const placed = items.map((item) => place(scene, row, item));
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i];
-    if (item.id === scene.activeId) continue;
+    if (isUp(scene, item)) continue;
     const p = placed[i];
     if (p.left > scene.width || p.left + p.width < 0) continue;
     if (item.kind === "divider") {
@@ -440,7 +482,7 @@ function drawRow(ctx: Ctx, scene: Scene, row: number) {
 function drawCard(ctx: Ctx, scene: Scene, cardId: string, p: Placed, shows: number) {
   const h = CARD_H * p.s;
   // Only thick enough slices are worth a picture.
-  const img = shows >= 4 ? scene.image(cardId, shows > h * 0.3) : null;
+  const img = shows >= 3 ? scene.image(cardId, shows > h * 0.3) : null;
   if (img) {
     // The visible slice (plus some slack, for neighbours that sit askew).
     const part = Math.min(1, (Math.max(shows, 0) + 12) / h);
@@ -504,29 +546,32 @@ function drawDivider(ctx: Ctx, scene: Scene, label: string, color: string, p: Pl
   }
 }
 
-/** The lifted card: held up out of the row and a little nearer, so it can be seen. */
-function drawActive(ctx: Ctx, scene: Scene, row: number, index: number) {
+/** A lifted card: held up out of the row and a little nearer, so it can be seen. */
+function drawUp(ctx: Ctx, scene: Scene, row: number, index: number) {
   const items = scene.rows[row];
   const item = items[index];
   if (item.kind !== "card") return;
   const p = place(scene, row, item);
-  const lift = Math.min(1, scene.motion.get(item.id)?.lift ?? 0);
+  const lift = Math.min(1, liftOf(scene, item));
+  // Grows from its own size as it comes out, so it never jumps.
+  const out = Math.max(0, (lift - UP) / (1 - UP));
   const h = CARD_H * p.s;
   const frontItem = items[index - 1];
   const cut = frontItem ? place(scene, row, frontItem).top : toY(scene.cam, LIP_H, scaleAt(scene.cam, -WALL));
 
-  const want = Math.min(scene.width * 0.44, scene.height * 0.4, 230);
-  const grow = 1 + Math.max(0, want / p.width - 1) * lift * 0.8;
+  const want = scene.only === null ? Math.min(scene.width * 0.44, scene.height * 0.4, 230) : Math.min(scene.width * 0.62, scene.height * 0.46, 330);
+  const grow = 1 + Math.max(0, want / p.width - 1) * out;
   const w = p.width * grow;
   const ah = h * grow;
-  const left = Math.min(scene.width - w - 4, Math.max(4, p.left - (w - p.width) / 2));
-  const top = Math.max(4, p.top - (ah - h) * 0.82);
+  // Kept inside the picture, unless its place in the row isn't (while the camera moves).
+  const left = Math.min(Math.max(4, scene.width - w - 4), Math.max(4, p.left - (w - p.width) / 2));
+  const top = Math.max(Math.min(6, p.top), p.top - (ah - h) * 0.82 + Math.max(0, 6 - (p.top - (ah - h) * 0.82)) * out);
   const r = w * 0.045;
 
   ctx.save();
   // Still tucked behind what's in front of it, unless that would hide most of it.
   ctx.beginPath();
-  ctx.rect(0, 0, scene.width, Math.max(cut, top + ah * 0.86 * lift));
+  ctx.rect(0, 0, scene.width, Math.max(cut, top + ah * 0.9 * out));
   ctx.clip();
   ctx.save();
   ctx.shadowColor = `rgba(0,0,0,${0.65 * lift})`;
@@ -540,7 +585,7 @@ function drawActive(ctx: Ctx, scene: Scene, row: number, index: number) {
   ctx.beginPath();
   ctx.roundRect(left, top, w, ah, r);
   ctx.clip();
-  const img = scene.image(item.cardId, true);
+  const img = scene.image(item.cardId, true, item.id === scene.activeId && scene.resting);
   if (img) {
     ctx.drawImage(img, left, top, w, ah);
   } else {

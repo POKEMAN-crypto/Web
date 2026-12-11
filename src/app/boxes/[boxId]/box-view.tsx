@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useCallback, useEffect, useMemo, useOptimistic, useState } from "react";
+import { startTransition, useCallback, useMemo, useOptimistic, useRef, useState } from "react";
 import { moveItem, splitRows, type BoxItem } from "@/lib/boxes/model";
 import type { BoxContents } from "@/lib/boxes/queries";
 import { moveBoxItem, type BoxResult } from "../actions";
@@ -24,18 +24,25 @@ export function BoxView({ box }: { box: BoxContents }) {
   const [error, setError] = useState<string | null>(null);
   const [focus, setFocus] = useState<number | null>(null);
 
-  // Small screens start on one row: the whole box would be too small to thumb through.
-  useEffect(() => {
-    if (window.matchMedia("(max-width: 639px)").matches) startTransition(() => setFocus(0));
-  }, []);
-
   const rows = useMemo(() => splitRows(items, box.row_count), [items, box.row_count]);
   const focusRow = focus !== null && focus < box.row_count ? focus : null;
   const cardCount = items.filter((i) => i.kind === "card").length;
   const active = items.find((i) => i.id === activeId);
+  const activeRow = active ? rows[active.row].filter((i) => i.kind === "card") : [];
   const activeCard = active?.kind === "card" ? box.cards[active.cardId] : undefined;
+  const stage = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setDialog(null), []);
   const opened = dialog && "id" in dialog ? (items.find((i) => i.id === dialog.id) ?? null) : null;
+
+  /** Zooms in on a row, or out to the whole box (null). */
+  function look(row: number | null) {
+    setFocus(row);
+    setActiveId(null);
+    if (row !== null) {
+      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      stage.current?.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
+    }
+  }
 
   /** Moves a card or divider on screen at once, then for real. */
   function move(id: string, row: number, before: string | null): Promise<BoxResult> {
@@ -93,26 +100,7 @@ export function BoxView({ box }: { box: BoxContents }) {
         </p>
       )}
 
-      {box.row_count > 1 && (
-        <div role="group" aria-label="What to look at" className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none]">
-          {[null, ...rows.map((_, i) => i)].map((r) => (
-            <button
-              key={r ?? "all"}
-              type="button"
-              aria-pressed={focusRow === r}
-              onClick={() => {
-                setFocus(r);
-                setActiveId(null);
-              }}
-              className="shrink-0 rounded-full border border-border px-3 py-1.5 text-sm text-muted transition-colors hover:text-foreground aria-pressed:border-accent aria-pressed:text-foreground"
-            >
-              {r === null ? "Whole box" : `Row ${r + 1}`}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div className="relative rounded-2xl border border-border bg-[radial-gradient(ellipse_at_50%_30%,#232838,#0d0f15_75%)]">
+      <div ref={stage} className="relative scroll-mt-[4.5rem] overflow-hidden rounded-2xl border border-border bg-[radial-gradient(ellipse_at_50%_30%,#232838,#0d0f15_75%)]">
         <BoxCanvas
           name={box.name}
           color={box.color}
@@ -120,6 +108,7 @@ export function BoxView({ box }: { box: BoxContents }) {
           items={items}
           cards={box.cards}
           focus={focusRow}
+          onFocus={look}
           activeId={activeId}
           onActive={setActiveId}
           onInspect={(id) => setDialog({ kind: "card", id })}
@@ -136,13 +125,19 @@ export function BoxView({ box }: { box: BoxContents }) {
 
       <div className="flex min-h-14 items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-2">
         <div aria-live="polite" className="min-w-0 text-sm">
-          {activeCard ? (
+          {active && activeCard ? (
             <>
               <p className="truncate font-medium">{activeCard.display_name}</p>
-              <p className="truncate text-xs text-muted">{[activeCard.set_name, activeCard.rarity].filter(Boolean).join(" · ")}</p>
+              <p className="truncate text-xs text-muted">{[`Row ${active.row + 1}, card ${activeRow.findIndex((i) => i.id === active.id) + 1} of ${activeRow.length}`, activeCard.set_name, activeCard.rarity].filter(Boolean).join(" · ")}</p>
             </>
           ) : (
-            <p className="text-muted">Run your mouse or finger along a row to lift the cards. Click, or tap twice, to pull one out.</p>
+            <p className="text-muted">
+              {focusRow === null
+                ? "Inspect a row to look through it up close, or run your mouse along one to lift its cards."
+                : rows[focusRow].length === 0
+                  ? `Row ${focusRow + 1} is empty.`
+                  : "Run your mouse or finger along the row, or scroll to go card by card. Click, or tap the lifted card, to pull it out."}
+            </p>
           )}
         </div>
         {active && activeCard && (
@@ -174,9 +169,9 @@ export function BoxView({ box }: { box: BoxContents }) {
       )}
       {dialog?.kind === "card" && opened?.kind === "card" && box.cards[opened.cardId] && (
         <BoxCardDialog
-          key={opened.id}
           item={opened}
           card={box.cards[opened.cardId]}
+          price={box.prices[box.cards[opened.cardId].cardmarket_id ?? -1] ?? null}
           rowCount={box.row_count}
           previous={step(opened.id, -1)}
           next={step(opened.id, 1)}
