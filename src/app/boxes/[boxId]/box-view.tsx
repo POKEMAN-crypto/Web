@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useCallback, useMemo, useOptimistic, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useEffectEvent, useMemo, useOptimistic, useRef, useState } from "react";
 import { moveItem, splitRows, type BoxItem } from "@/lib/boxes/model";
 import type { BoxContents } from "@/lib/boxes/queries";
 import { moveBoxItem, type BoxResult } from "../actions";
@@ -15,7 +15,7 @@ type Dialog = { kind: "add" } | { kind: "settings" } | { kind: "divider"; id: st
 const button = "rounded-lg border border-border px-3 py-2 text-sm transition-colors hover:bg-surface-2";
 
 /** A bulk box: the box itself, what's lifted out of it, and the tools around it. */
-export function BoxView({ box }: { box: BoxContents }) {
+export function BoxView({ box, find = null }: { box: BoxContents; find?: string | null }) {
   const [items, moveNow] = useOptimistic(box.items, (list: BoxItem[], m: { id: string; row: number; before: string | null }) =>
     moveItem(list, m.id, m.row, m.before),
   );
@@ -43,6 +43,19 @@ export function BoxView({ box }: { box: BoxContents }) {
       stage.current?.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
     }
   }
+
+  // Came here for one card: once the box is there, zoom in on its row and lift it.
+  const showFound = useEffectEvent(() => {
+    const item = items.find((i) => i.id === find);
+    if (!item) return;
+    look(item.row);
+    setActiveId(item.id);
+  });
+  useEffect(() => {
+    if (!find) return;
+    const timer = setTimeout(showFound, 900);
+    return () => clearTimeout(timer);
+  }, [find]);
 
   /** Moves a card or divider on screen at once, then for real. */
   function move(id: string, row: number, before: string | null): Promise<BoxResult> {

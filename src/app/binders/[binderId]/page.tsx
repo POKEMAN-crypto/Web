@@ -6,6 +6,7 @@ import { BinderHeading } from "@/components/binders/binder-heading";
 import { getCurrentUser, requireUser } from "@/lib/auth";
 import { parseBinderId, parseBookPosition } from "@/lib/binders/model";
 import { getAllSlots, getBinderSharing, getTargets, getVisibleBinder, isSharedWithMe } from "@/lib/binders/queries";
+import { parseFind } from "@/lib/collection/model";
 import { profileHref } from "@/lib/profiles/model";
 import { getPrices } from "@/lib/prices/queries";
 import { getMyProfile, getProfilesById } from "@/lib/profiles/queries";
@@ -40,7 +41,9 @@ async function BinderContent({ params, searchParams }: Props) {
     notFound();
   }
 
-  const position = parseBookPosition((await searchParams).page, binder.page_count);
+  const query = await searchParams;
+  const position = parseBookPosition(query.page, binder.page_count);
+  const find = parseFind(query.find, binder.page_count, binder.pockets);
   const [slots, targets] = await Promise.all([getAllSlots(binder.id), binder.goal_count > 0 ? getTargets(binder.id) : []]);
   const prices = await getPrices([...slots, ...targets].flatMap((s) => s.card.cardmarket_id ?? []));
 
@@ -86,6 +89,7 @@ async function BinderContent({ params, searchParams }: Props) {
           badges={binder.badges}
           prices={prices}
           initialPosition={position}
+          find={find}
         />
       </div>
     );
@@ -138,6 +142,7 @@ async function BinderContent({ params, searchParams }: Props) {
         badges={binder.badges}
         prices={prices}
         initialPosition={position}
+        find={find}
         tradeWith={owner && user ? { username: owner.username, binderId: binder.id } : undefined}
       />
     </div>

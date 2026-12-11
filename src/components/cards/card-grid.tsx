@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { splitId } from "@/lib/catalogue/constants";
+import { AddToBinder } from "./add-to-binder";
 import { CardImage } from "./card-image";
 
 export interface CardGridItem {
@@ -22,8 +23,12 @@ export function CardGrid({ cards }: { cards: CardGridItem[] }) {
   return (
     <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-5 xl:grid-cols-6">
       {cards.map((card, i) => (
-        <li key={card.id}>
+        <li key={card.id} className="relative">
           <CardTile card={card} eager={i < EAGER_TILES} />
+          {/* Over the picture, at its bottom right corner. */}
+          <div className="pointer-events-none absolute inset-x-0 top-0 aspect-[63/88]">
+            <AddToBinder cardId={card.id} cardName={card.display_name} />
+          </div>
         </li>
       ))}
     </ul>

@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export default function BoxPage({ params }: Props) {
+export default function BoxPage({ params, searchParams }: Props) {
   return (
     <div className="space-y-4">
       <nav aria-label="Breadcrumb" className="text-sm text-muted">
@@ -22,15 +22,15 @@ export default function BoxPage({ params }: Props) {
         </Link>
       </nav>
       <Suspense fallback={<p className="text-muted">Opening the box…</p>}>
-        <BoxContent params={params} />
+        <BoxContent params={params} searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function BoxContent({ params }: Pick<Props, "params">) {
+async function BoxContent({ params, searchParams }: Props) {
   const boxId = parseBinderId((await params).boxId);
   const box = boxId ? await getMyBox(boxId) : null;
   if (!box) notFound();
-  return <BoxView key={box.id} box={box} />;
+  return <BoxView key={box.id} box={box} find={parseBinderId((await searchParams).find)} />;
 }

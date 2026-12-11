@@ -487,8 +487,8 @@ export class BadgeScene {
   }
 
   private badgeAt(b: Placed): Mat4 {
-    const flat = rotation(X, -Math.PI / 2 + 0.1 + b.hover * 0.22);
-    const rest: Vec3 = add(b.home, [0, b.hover * 0.45, b.hover * 0.1]);
+    const flat = rotation(X, -Math.PI / 2 + 0.3 + b.hover * 0.15);
+    const rest: Vec3 = add(b.home, [0, 0.16 + b.hover * 0.45, b.hover * 0.1]);
     if (b.up === 0) return compose(rest, flat, BADGE_SIZE);
     const t = smooth(0, 1, b.up);
     const { forward, up } = this.basis;

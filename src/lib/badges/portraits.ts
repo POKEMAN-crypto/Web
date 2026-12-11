@@ -1,6 +1,6 @@
 // Pictures of the metal badges, for places where they're small and still.
 
-import { basisOf, compose, mul, multiply, multiplyQuat, norm, perspective, rotation, viewMatrix } from "@/lib/webgl/math";
+import { basisOf, compose, mul, multiply, norm, perspective, rotation, viewMatrix } from "@/lib/webgl/math";
 import { Renderer } from "@/lib/webgl/renderer";
 import { Medals } from "./medal";
 import type { BadgeSet } from "./model";
@@ -53,15 +53,14 @@ async function take(set: BadgeSet | null): Promise<string> {
   const from = norm([0, 0.7, 0.72]);
   const eye = mul(from, 7);
   const basis = basisOf(mul(from, -1));
-  const toward = rotation([1, 0, 0], -Math.asin(from[1]));
-  const turned = multiplyQuat(toward, multiplyQuat(rotation([0, 1, 0], -0.2), rotation([1, 0, 0], 0.12)));
+  // Straight on, so its circles stay in the middle of each other.
+  const turned = rotation([1, 0, 0], -Math.asin(from[1]));
   renderer.draw({
     camera: multiply(perspective(1.13 / 7, 1, 3, 12), viewMatrix(eye, basis)),
     eye,
     lamp: [0, 5, 0],
     lampPower: 0,
-    // A little low: the star reaches further up than down.
-    draws: medals.parts(set, compose(mul(basis.up, -0.08), turned)),
+    draws: medals.parts(set, compose([0, 0, 0], turned)),
     veil: 0,
     held: [],
   });

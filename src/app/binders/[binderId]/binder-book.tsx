@@ -34,6 +34,7 @@ import {
   spreadOf,
   type Face,
 } from "./book-layout";
+import { BinderSearch } from "./binder-search";
 import { CardInspector } from "./card-inspector";
 import { FillMasterSet } from "./fill-master-set";
 import { SlotEditor, type PocketRef } from "./slot-editor";
@@ -61,6 +62,8 @@ interface BinderBookProps {
   prices?: CardPrice[];
   /** Where to open: -1 the front cover, a 0-based page, or pageCount for the back cover (see book-layout). */
   initialPosition: number;
+  /** A pocket to turn to once the binder is there. */
+  find?: PocketRef | null;
   /** Someone else's binder the visitor may trade for: its owner and id, for "Ask for this card". */
   tradeWith?: { username: string; binderId: string };
 }
@@ -95,6 +98,7 @@ export function BinderBook({
   badges = NO_BADGES,
   prices = NO_PRICES,
   initialPosition,
+  find = null,
   tradeWith,
 }: BinderBookProps) {
   const editable = binderId !== undefined;
@@ -234,6 +238,33 @@ export function BinderBook({
   const registerControls = useCallback((mode: BookMode, controls: FlipControls) => {
     flipControls.current[mode] = controls;
   }, []);
+  // Finding a card: flip to its page, then light it up.
+  const [found, setFound] = useState<string | null>(null);
+  const bookRef = useRef<HTMLDivElement>(null);
+  const showPocket = useCallback((pocket: PocketRef) => {
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const mode: BookMode = window.matchMedia("(min-width: 1024px)").matches ? "spread" : "single";
+    setFound(null);
+    bookRef.current?.scrollIntoView({ block: "nearest", behavior: calm ? "auto" : "smooth" });
+    flipControls.current[mode]?.seek(pocket.page, () => setFound(key(pocket)));
+  }, []);
+  useEffect(() => {
+    if (!found) return;
+    const timer = setTimeout(() => setFound(null), FOUND_MS);
+    return () => clearTimeout(timer);
+  }, [found]);
+  // Once per visit: not again on coming back to this page.
+  const sought = useRef<PocketRef | null>(null);
+  useEffect(() => {
+    if (!find || sought.current === find) return;
+    const timer = setTimeout(() => {
+      sought.current = find;
+      showPocket(find);
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [find, showPocket]);
+  const missing = useMemo(() => targets.filter((t) => !bySlot.has(key(t))), [targets, bySlot]);
+
   const turnFromEdge = useCallback((direction: "next" | "prev") => {
     const mode: BookMode = window.matchMedia("(min-width: 1024px)").matches ? "spread" : "single";
     flipControls.current[mode]?.[direction]();
@@ -241,10 +272,11 @@ export function BinderBook({
 
   const { api: dragApi, floatRef, swingRef, isDragging } = useCardDrag({ onDrop: move, onRemove: remove, onEdge: turnFromEdge });
 
-  const shared = { pockets, pageCount, cover, slots: bySlot, targets: targetMap, locked, onOpen: openPocket, editable, isDragging, registerControls };
+  const shared = { pockets, pageCount, cover, slots: bySlot, targets: targetMap, locked, found, onOpen: openPocket, editable, isDragging, registerControls };
 
   return (
     <CardDragContext.Provider value={dragApi}>
+      <BinderSearch slots={shownSlots} missing={missing} onPick={showPocket} />
       {locked && <GoalMeter have={shownSlots.length} need={targets.length} className={`mx-auto max-w-md ${(editable && !complete) || priceMap.size > 0 ? "mb-2" : "mb-5"}`} />}
       {priceMap.size > 0 && (
         <p className={`mx-auto max-w-md text-center text-xs text-muted ${locked && editable && !complete ? "mb-1" : "mb-5"}`}>
@@ -279,11 +311,13 @@ export function BinderBook({
           </button>
         </div>
       )}
-      <div className="hidden lg:block">
-        <SpreadBook {...shared} position={position} onPosition={goTo} />
-      </div>
-      <div className="lg:hidden">
-        <SingleBook {...shared} position={position} onPosition={goTo} />
+      <div ref={bookRef} className="scroll-my-20">
+        <div className="hidden lg:block">
+          <SpreadBook {...shared} position={position} onPosition={goTo} />
+        </div>
+        <div className="lg:hidden">
+          <SingleBook {...shared} position={position} onPosition={goTo} />
+        </div>
       </div>
       <p className="mt-3 text-center text-xs text-muted">
         {editable && locked
@@ -336,6 +370,9 @@ export function BinderBook({
   );
 }
 
+/** How long a found card stays lit. */
+const FOUND_MS = 9000;
+
 const key = (p: PocketRef) => `${p.page}:${p.slot}`;
 
 type SlotChange =
@@ -360,6 +397,8 @@ type BookMode = "spread" | "single";
 interface FlipControls {
   next: () => void;
   prev: () => void;
+  /** Flips to a page. */
+  seek: (page: number, onArrive: () => void) => void;
 }
 
 type Notice = { kind: "removed"; filled: FilledSlot } | { kind: "error"; text: string };
@@ -448,6 +487,7 @@ interface BookProps {
   slots: SlotMap;
   targets: TargetMap;
   locked: boolean;
+  found: string | null;
   onOpen: OpenPocket;
   editable: boolean;
   position: number;
@@ -463,12 +503,12 @@ const pagesOn = (faces: Face[]) => faces.flatMap((f) => (f.kind === "page" ? [f.
 // back cover (face numbering: book-layout.ts).
 // ---------------------------------------------------------------------------
 
-function SpreadBook({ pockets, pageCount, cover, slots, targets, locked, onOpen, editable, position, onPosition, isDragging, registerControls }: BookProps) {
+function SpreadBook({ pockets, pageCount, cover, slots, targets, locked, found, onOpen, editable, position, onPosition, isDragging, registerControls }: BookProps) {
   const spreads = spreadCount(pageCount);
   const last = spreads - 1;
   const current = spreadOf(position, pageCount);
   const commit = useCallback((spread: number) => onPosition(positionOfSpread(spread, pageCount)), [onPosition, pageCount]);
-  const { flip, next, prev, canNext, canPrev, handlers } = usePageFlip(spreads, current, commit, isDragging);
+  const { flip, next, prev, seek, seeking, canNext, canPrev, handlers } = usePageFlip(spreads, current, commit, isDragging);
   // A card held at the binder's edge turns pages, but never closes the binder.
   useEffect(
     () =>
@@ -479,12 +519,13 @@ function SpreadBook({ pockets, pageCount, cover, slots, targets, locked, onOpen,
         prev: () => {
           if (current - 1 > 0) prev();
         },
+        seek: (page, onArrive) => seek(spreadOf(page, pageCount), onArrive),
       }),
-    [registerControls, next, prev, current, last],
+    [registerControls, next, prev, seek, current, last, pageCount],
   );
 
   const face = (n: number) => spreadFace(n, pageCount);
-  const pageProps = { pockets, pageCount, slots, targets, locked, onOpen, editable };
+  const pageProps = { pockets, pageCount, slots, targets, locked, found, onOpen, editable };
   // While turning between spreads a and a+1, the left of a and the right of a+1
   // lie underneath and the sheet carries the right of a / left of a+1.
   const leftNo = flip ? flip.a * 2 - 1 : current * 2 - 1;
@@ -524,6 +565,7 @@ function SpreadBook({ pockets, pageCount, cover, slots, targets, locked, onOpen,
             {flip && <SpreadLeaf {...pageProps} flip={flip} front={face(flip.a * 2)} back={face(flip.a * 2 + 1)} cover={cover} />}
             {flip && <TurnShadow flip={flip} />}
             {(flip || (current !== 0 && current !== last)) && <Spine layout="center" />}
+            {seeking !== null && <Preload {...pageProps} pages={pagesOn([face(seeking * 2 - 1), face(seeking * 2)])} columns={2} />}
             {!flip && (
               <Preload
                 {...pageProps}
@@ -651,11 +693,11 @@ function TurnShadow({ flip }: { flip: Flip }) {
 // from its left edge.
 // ---------------------------------------------------------------------------
 
-function SingleBook({ pockets, pageCount, cover, slots, targets, locked, onOpen, editable, position, onPosition, isDragging, registerControls }: BookProps) {
+function SingleBook({ pockets, pageCount, cover, slots, targets, locked, found, onOpen, editable, position, onPosition, isDragging, registerControls }: BookProps) {
   const units = pageCount + 2;
   const unit = position + 1;
   const commit = useCallback((u: number) => onPosition(u - 1), [onPosition]);
-  const { flip, next, prev, canNext, canPrev, handlers } = usePageFlip(units, unit, commit, isDragging);
+  const { flip, next, prev, seek, seeking, canNext, canPrev, handlers } = usePageFlip(units, unit, commit, isDragging);
   useEffect(
     () =>
       registerControls("single", {
@@ -665,10 +707,11 @@ function SingleBook({ pockets, pageCount, cover, slots, targets, locked, onOpen,
         prev: () => {
           if (unit - 1 > 0) prev();
         },
+        seek: (page, onArrive) => seek(page + 1, onArrive),
       }),
-    [registerControls, next, prev, unit, units],
+    [registerControls, next, prev, seek, unit, units],
   );
-  const pageProps = { pockets, pageCount, slots, targets, locked, onOpen, editable };
+  const pageProps = { pockets, pageCount, slots, targets, locked, found, onOpen, editable };
   const under = singleFace(flip ? flip.a + 1 : unit, pageCount);
   const label = positionLabel(position, pageCount);
 
@@ -704,6 +747,7 @@ function SingleBook({ pockets, pageCount, cover, slots, targets, locked, onOpen,
                 <div className="absolute inset-0 rounded-lg bg-[#121419] [backface-visibility:hidden] [transform:rotateY(180deg)]" />
               </div>
             )}
+            {seeking !== null && <Preload {...pageProps} pages={pagesOn([singleFace(seeking, pageCount)])} columns={1} />}
             {!flip && <Preload {...pageProps} pages={pagesOn([singleFace(unit - 1, pageCount), singleFace(unit + 1, pageCount)])} columns={1} />}
           </div>
           <Spine layout="edge" />
@@ -820,6 +864,8 @@ interface PageCommon {
   targets: TargetMap;
   /** Master Set binder: cards stay in their pockets (no moving). */
   locked: boolean;
+  /** The pocket of a card that was searched for, to light up. */
+  found: string | null;
   onOpen: OpenPocket;
 }
 
@@ -837,8 +883,9 @@ const SIDE_SHADE = {
 } as const;
 
 /** One binder page. Memoised: turning re-renders the book on every frame. */
-const BinderPage = memo(function BinderPage({ index, side, interactive, editable, pockets, pageCount, slots, targets, locked, onOpen }: BinderPageProps) {
+const BinderPage = memo(function BinderPage({ index, side, interactive, editable, pockets, pageCount, slots, targets, locked, found, onOpen }: BinderPageProps) {
   const exists = index >= 0 && index < pageCount;
+  const spotlight = interactive && found !== null;
   return (
     <section
       aria-label={interactive && exists ? `Page ${index + 1}` : undefined}
@@ -848,9 +895,9 @@ const BinderPage = memo(function BinderPage({ index, side, interactive, editable
     >
       {exists ? (
         <>
-          <ol className={`grid gap-[2.6cqw] ${pockets === 12 ? "grid-cols-4" : "grid-cols-3"}`}>
+          <ol data-spotlight={spotlight ? "" : undefined} className={`binder-pockets grid gap-[2.6cqw] ${pockets === 12 ? "grid-cols-4" : "grid-cols-3"}`}>
             {Array.from({ length: pockets }, (_, slot) => (
-              <li key={slot}>
+              <li key={slot} data-found={spotlight && found === `${index}:${slot}` ? "" : undefined}>
                 <Pocket
                   page={index}
                   slot={slot}

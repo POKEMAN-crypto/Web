@@ -1,16 +1,16 @@
 // The metal badges: their shapes, and each set's icon struck into its star.
 
-import { compose, type Mat4, type Vec3 } from "@/lib/webgl/math";
+import { compose, smooth, type Mat4, type Vec3 } from "@/lib/webgl/math";
 import { EMBLEM, HAMMERED, type Draw, type Material, type Mesh, type Renderer } from "@/lib/webgl/renderer";
 import { block, circle, face, facets, lathe, raise, ring, roundOff, Shape, sphere, star } from "@/lib/webgl/shapes";
 import { enamelFor, type BadgeSet } from "./model";
 
 /** Where the icon's field lies on the star, how wide it is, and how far the icon stands out. */
-const ICON_Z = 0.31;
+const ICON_Z = 0.23;
 const ICON_WIDTH = 0.86;
-const ICON_HEIGHT = 0.06;
+const ICON_HEIGHT = 0.055;
 /** Its picture's size, and how much of that the icon may reach across. */
-const PIXELS = 256;
+const PIXELS = 512;
 const FILL = 0.92;
 
 // ---------------------------------------------------------------------------
@@ -64,10 +64,10 @@ function masterSetStar(framed: boolean): BadgeModel {
   gold.add(raise(gem, [[1, 0.11], [1, 0.17]], false));
   gold.add(facets(gem, 0.17, framed ? ICON_Z - 0.02 : 0.4));
   if (framed) {
-    gold.add(lathe([[0.475, 0.1], [0.475, 0.36], [0.46, 0.385], [0.43, 0.385], [0.415, 0.36], [0.415, ICON_Z - 0.02]], 64, "z", 0.6));
+    gold.add(lathe([[0.475, 0.1], [0.475, 0.265], [0.46, 0.285], [0.43, 0.285], [0.415, 0.265], [0.415, ICON_Z - 0.02]], 64, "z", 0.6));
     for (let i = 0; i < 40; i++) {
       const a = (i / 40) * Math.PI * 2;
-      gold.add(bead, compose([Math.cos(a) * 0.445, Math.sin(a) * 0.445, 0.385], undefined, 0.8));
+      gold.add(bead, compose([Math.cos(a) * 0.445, Math.sin(a) * 0.445, 0.285], undefined, 0.8));
     }
   }
 
@@ -104,8 +104,8 @@ async function makeIcon(set: BadgeSet): Promise<Icon> {
   const canvas = square(PIXELS);
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) throw new Error("No canvas.");
-  let drawn = false;
-  if (set.symbolUrl) {
+  let drawn = drawOwn(ctx, set);
+  if (!drawn && set.symbolUrl) {
     try {
       drawn = drawFitted(ctx, await loadImage(set.symbolUrl));
     } catch {
@@ -124,7 +124,8 @@ async function makeIcon(set: BadgeSet): Promise<Icon> {
   let [red, green, blue, weight, area] = [0, 0, 0, 0, 0];
   for (let i = 0; i < n * n; i++) {
     const [r, g, b, a] = [data[i * 4], data[i * 4 + 1], data[i * 4 + 2], data[i * 4 + 3] / 255];
-    solid[i] = a;
+    // Small icons are drawn larger than they are: sharpen their soft edges.
+    solid[i] = smooth(0.2, 0.8, a);
     light[i] = (0.3 * r + 0.59 * g + 0.11 * b) / 255;
     const most = Math.max(r, g, b);
     const vivid = most > 60 ? (most - Math.min(r, g, b)) / most : 0;
@@ -162,7 +163,7 @@ async function makeIcon(set: BadgeSet): Promise<Icon> {
 /** A round sheet, raised where the icon is. */
 function relief({ heights }: Icon): Shape {
   const s = new Shape();
-  const grid = 112;
+  const grid = 160;
   for (let j = 0; j <= grid; j++) {
     for (let i = 0; i <= grid; i++) {
       const px = Math.min(PIXELS - 1, Math.round((i / grid) * PIXELS));
@@ -225,12 +226,57 @@ function drawFitted(ctx: CanvasRenderingContext2D, image: HTMLImageElement): boo
   return true;
 }
 
+/** Icons drawn here rather than taken from a picture; false for every other set. */
+function drawOwn(ctx: CanvasRenderingContext2D, set: BadgeSet): boolean {
+  const mid = PIXELS / 2;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  if (set.id === "en:sv03.5") {
+    // 151: its number between two sprays of stars.
+    ctx.fillStyle = "#c2185b";
+    ctx.font = "900 218px Georgia, 'Times New Roman', serif";
+    ctx.fillText("151", mid, mid + 4, PIXELS * 0.76);
+    const spark = (angle: number, size: number) => {
+      const x = mid + Math.cos(angle) * 172;
+      const y = mid + Math.sin(angle) * 172;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const r = i % 2 ? size * 0.36 : size;
+        const a = (i * Math.PI) / 4;
+        ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+      }
+      ctx.fill();
+    };
+    for (const up of [-1, 1]) {
+      spark((up * Math.PI) / 2, 46);
+      for (const side of [-1, 1]) {
+        spark(up * (Math.PI / 2 + side * 0.42), 30);
+        spark(up * (Math.PI / 2 + side * 0.72), 19);
+      }
+    }
+    return true;
+  }
+  // These sets' icons are small plates with the set's letters: make them crisp.
+  if (/^en:(sv|me)\d/.test(set.id) && /^[A-Z]{3}$/.test(set.label)) {
+    const [w, h] = [PIXELS * 0.74, PIXELS * 0.36];
+    ctx.fillStyle = "#000";
+    ctx.beginPath();
+    ctx.roundRect(mid - w / 2, mid - h / 2, w, h, 34);
+    ctx.roundRect(mid - w / 2 + 13, mid - h / 2 + 13, w - 26, h - 26, 24);
+    ctx.fill("evenodd");
+    ctx.font = "900 136px Arial, Helvetica, sans-serif";
+    ctx.fillText(set.label, mid, mid + 8, w - 70);
+    return true;
+  }
+  return false;
+}
+
 function drawLetters(ctx: CanvasRenderingContext2D, letters: string) {
   ctx.fillStyle = "#000";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = `700 ${letters.length > 2 ? 74 : 110}px Georgia, 'Times New Roman', serif`;
-  ctx.fillText(letters, PIXELS / 2, PIXELS / 2 + 4, PIXELS * 0.76);
+  ctx.font = `700 ${letters.length > 2 ? 148 : 220}px Georgia, 'Times New Roman', serif`;
+  ctx.fillText(letters, PIXELS / 2, PIXELS / 2 + 8, PIXELS * 0.76);
 }
 
 /** Softens, over two pixels each way. */

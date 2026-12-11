@@ -24,6 +24,14 @@ const DRAG_START_PX = 10;
 const COMMIT_FRACTION = 0.25;
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
+/** The pages that flip by on the way from one unit to another: all, or the first and last few. */
+function riffle(from: number, to: number): number[] {
+  const dir = to > from ? 1 : -1;
+  const far = Math.abs(to - from);
+  const steps = Array.from({ length: far }, (_, i) => i).filter((i) => far <= 9 || i < 5 || i >= far - 4);
+  return steps.map((i) => from + dir * i);
+}
+
 const easeOutCubic = (p: number) => 1 - (1 - p) ** 3;
 
 /**
@@ -42,6 +50,8 @@ export function usePageFlip(
   const frame = useRef<number | null>(null);
   const drag = useRef<DragState | null>(null);
   const suppressClick = useRef(false);
+  /** Where a run of page turns is heading. */
+  const [seeking, setSeeking] = useState<number | null>(null);
   const onCommitRef = useRef(onCommit);
   useEffect(() => {
     onCommitRef.current = onCommit;
@@ -94,6 +104,52 @@ export function usePageFlip(
     if (flipRef.current || !canPrev) return;
     settle({ a: current - 1, t: 1 }, 0);
   }, [canPrev, current, settle]);
+
+  /** Flips through the pages to a unit, slowing down towards the end. */
+  const seek = useCallback(
+    (target: number, onArrive?: () => void) => {
+      if (drag.current?.dir) return;
+      if (frame.current !== null) cancelAnimationFrame(frame.current);
+      frame.current = null;
+      drag.current = null;
+      const to = Math.min(count - 1, Math.max(0, target));
+      const steps = riffle(current, to);
+      if (steps.length === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setFlip(null);
+        if (to !== current) onCommitRef.current(to);
+        onArrive?.();
+        return;
+      }
+      setSeeking(to);
+      const forward = to > current;
+      const durations = steps.map((_, i) => (i === steps.length - 1 ? 720 : i === steps.length - 2 ? 380 : i === 0 ? 420 : 210));
+      let i = 0;
+      let start: number | null = null;
+      const step = (now: number) => {
+        start ??= now;
+        let p = (now - start) / durations[i];
+        while (p >= 1) {
+          start += durations[i];
+          i++;
+          if (i === steps.length) {
+            frame.current = null;
+            setFlip(null);
+            setSeeking(null);
+            onCommitRef.current(to);
+            onArrive?.();
+            return;
+          }
+          p = (now - start) / durations[i];
+        }
+        const last = i === steps.length - 1;
+        const t = last ? easeOutCubic(p) : i === 0 ? p * p * (3 - 2 * p) : p;
+        setFlip(forward ? { a: steps[i], t } : { a: steps[i] - 1, t: 1 - t });
+        frame.current = requestAnimationFrame(step);
+      };
+      frame.current = requestAnimationFrame(step);
+    },
+    [count, current, setFlip],
+  );
 
   const handlers = {
     onPointerDown(e: PointerEvent<HTMLElement>) {
@@ -177,5 +233,5 @@ export function usePageFlip(
     },
   };
 
-  return { flip, next, prev, canNext, canPrev, handlers };
+  return { flip, next, prev, seek, seeking, canNext, canPrev, handlers };
 }

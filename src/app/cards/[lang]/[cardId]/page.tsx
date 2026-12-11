@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
+import { AddToBinder } from "@/components/cards/add-to-binder";
 import { HoloCard } from "@/components/cards/holo-card";
 import { PricePanel } from "@/components/prices/price-panel";
 import { availableVariants } from "@/lib/binders/model";
@@ -94,6 +95,9 @@ async function CardContent({ params }: Pick<Props, "params">) {
           <div>
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{card.display_name}</h1>
             {card.rarity && <p className="mt-1 text-muted">{card.rarity}</p>}
+          </div>
+          <div className="max-w-xs">
+            <AddToBinder cardId={card.id} cardName={card.display_name} full />
           </div>
           <dl className="divide-y divide-border rounded-xl border border-border bg-surface">
             {details

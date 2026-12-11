@@ -6,6 +6,7 @@ import { BoxTile } from "@/components/boxes/box-tile";
 import { listMyBadges } from "@/lib/badges/queries";
 import { listMyBinders, listSharedWithMe, type BinderSummary } from "@/lib/binders/queries";
 import { listMyBoxes } from "@/lib/boxes/queries";
+import { CollectionSearch } from "./collection-search";
 import { NewButtons } from "./new-buttons";
 
 export const metadata: Metadata = {
@@ -32,6 +33,7 @@ async function Collection() {
   return (
     <div className="space-y-10">
       <NewButtons />
+      {(binders.length > 0 || boxes.length > 0) && <CollectionSearch />}
       <BadgeBoxBanner badges={badges} />
 
       {binders.length === 0 && boxes.length === 0 && (
