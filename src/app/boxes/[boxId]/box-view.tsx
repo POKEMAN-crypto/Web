@@ -113,7 +113,7 @@ export function BoxView({ box }: { box: BoxContents }) {
           onActive={setActiveId}
           onInspect={(id) => setDialog({ kind: "card", id })}
           onDivider={(id) => setDialog({ kind: "divider", id })}
-          onMoveDivider={(id, row, before) => void move(id, row, before)}
+          onMove={(id, row, before) => void move(id, row, before)}
         />
         {items.length === 0 && (
           <div className="pointer-events-none absolute inset-x-0 top-[22%] text-center">
@@ -133,10 +133,10 @@ export function BoxView({ box }: { box: BoxContents }) {
           ) : (
             <p className="text-muted">
               {focusRow === null
-                ? "Inspect a row to look through it up close, or run your mouse along one to lift its cards."
+                ? "Inspect a row to look through it up close. Hold a card to pick it up and carry it to another place or row."
                 : rows[focusRow].length === 0
                   ? `Row ${focusRow + 1} is empty.`
-                  : "Run your mouse or finger along the row, or scroll to go card by card. Click, or tap the lifted card, to pull it out."}
+                  : "Run your mouse or finger along the row, or scroll to go card by card. Click or tap the lifted card to look at it; hold it to carry it somewhere else."}
             </p>
           )}
         </div>

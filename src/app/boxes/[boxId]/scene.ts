@@ -109,6 +109,22 @@ export function pointToPlace(cam: Camera, rows: number, px: number, py: number, 
   return { row: Math.min(rows - 1, Math.max(0, Math.floor((x - WALL / 2) / (ROW_W + WALL)))), z };
 }
 
+/** Like pointToPlace, but always somewhere in the box: the nearest place to put something down. */
+export function nearestPlace(cam: Camera, rows: number, px: number, py: number, only: number | null): { row: number; z: number } {
+  const s = Math.max(1e-6, (py - cam.horizon) / (cam.eyeY - CARD_H));
+  const z = Math.min(ROW_L, Math.max(0, cam.f / s - EYE_DISTANCE));
+  if (only !== null) return { row: only, z };
+  const x = cam.eyeX + (px - cam.cx) / scaleAt(cam, z);
+  return { row: Math.min(rows - 1, Math.max(0, Math.floor((x - WALL / 2) / (ROW_W + WALL)))), z };
+}
+
+/** Whether a point is clearly to the side of a row seen close up. */
+export function besideRow(cam: Camera, row: number, px: number, py: number): boolean {
+  const { z } = nearestPlace(cam, row + 1, px, py, row);
+  const s = scaleAt(cam, z);
+  return px < toX(cam, rowLeft(row) - WALL, s) - 8 || px > toX(cam, rowLeft(row) + ROW_W + WALL, s) + 8;
+}
+
 /** The index in a row of n items nearest to depth z. */
 export function indexAt(z: number, n: number): number {
   return Math.min(n - 1, Math.max(0, Math.round((z - FIRST_Z) / gapFor(n))));
@@ -175,6 +191,8 @@ export interface Scene {
   resting: boolean;
   hoverDividerId: string | null;
   dragId: string | null;
+  /** A card being carried: a gold marker shows where it would go. */
+  heldId: string | null;
   grain: CanvasPattern | null;
   font: string;
   /** The card's picture once loaded; asking for it starts loading it. */
@@ -347,7 +365,7 @@ const liftOf = (scene: Scene, item: BoxItem) => scene.motion.get(item.id)?.lift 
 
 /** Lifted far enough out of the row to be drawn in hand (its neighbours rise less). */
 const UP = 0.2;
-const isUp = (scene: Scene, item: BoxItem) => item.kind === "card" && (item.id === scene.activeId || liftOf(scene, item) > UP);
+const isUp = (scene: Scene, item: BoxItem) => item.kind === "card" && item.id !== scene.heldId && (item.id === scene.activeId || liftOf(scene, item) > UP);
 
 function drawFront(ctx: Ctx, scene: Scene) {
   const { cam, rows } = scene;
@@ -443,7 +461,7 @@ interface Placed {
   width: number;
 }
 
-function place(scene: Scene, row: number, item: BoxItem): Placed {
+function place(scene: Pick<Scene, "cam" | "motion">, row: number, item: BoxItem): Placed {
   const { cam } = scene;
   const m = scene.motion.get(item.id) ?? { z: 0, lift: 0, drop: 0 };
   const s = scaleAt(cam, m.z);
@@ -471,6 +489,10 @@ function drawRow(ctx: Ctx, scene: Scene, row: number) {
     if (p.left > scene.width || p.left + p.width < 0) continue;
     if (item.kind === "divider") {
       drawDivider(ctx, scene, item.label, item.color, p, item.id === scene.hoverDividerId || item.id === scene.dragId);
+      continue;
+    }
+    if (item.id === scene.heldId) {
+      drawMarker(ctx, p);
       continue;
     }
     // How much shows above whatever stands in front.
@@ -546,26 +568,91 @@ function drawDivider(ctx: Ctx, scene: Scene, label: string, color: string, p: Pl
   }
 }
 
+/** Where a carried card would go. */
+function drawMarker(ctx: Ctx, p: Placed) {
+  const h = CARD_H * p.s;
+  const g = ctx.createLinearGradient(0, p.top, 0, p.top + h * 0.4);
+  g.addColorStop(0, "#ffe08a");
+  g.addColorStop(1, "#a8770f");
+  ctx.save();
+  ctx.shadowColor = "rgba(245,197,66,0.8)";
+  ctx.shadowBlur = 14;
+  ctx.beginPath();
+  ctx.roundRect(p.left, p.top, p.width, h, p.width * 0.045);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.restore();
+}
+
+export interface Rect {
+  left: number;
+  top: number;
+  w: number;
+  h: number;
+}
+
+/** Where a card is drawn when lifted this far (0 to 1) out of its row. */
+export function liftedRect(scene: Pick<Scene, "cam" | "motion" | "width" | "height" | "only">, row: number, item: BoxItem, lift: number): Rect {
+  const p = place(scene, row, item);
+  const base = p.top - (lift - (scene.motion.get(item.id)?.lift ?? 0)) * LIFT * p.s;
+  // Grows from its own size as it comes out, so it never jumps.
+  const out = Math.max(0, (lift - UP) / (1 - UP));
+  const want = scene.only === null ? Math.min(scene.width * 0.44, scene.height * 0.4, 230) : Math.min(scene.width * 0.62, scene.height * 0.46, 330);
+  const grow = 1 + Math.max(0, want / p.width - 1) * out;
+  const w = p.width * grow;
+  const h = CARD_H * p.s * grow;
+  const high = base - (h - CARD_H * p.s) * 0.82;
+  return {
+    // Kept inside the picture, unless its place in the row isn't (while the camera moves).
+    left: Math.min(Math.max(4, scene.width - w - 4), Math.max(4, p.left - (w - p.width) / 2)),
+    top: Math.max(Math.min(6, base), high + Math.max(0, 6 - high) * out),
+    w,
+    h,
+  };
+}
+
+/** A card in mid-air: its middle, width and tilt. */
+export interface Held {
+  x: number;
+  y: number;
+  w: number;
+  tilt: number;
+}
+
+/** A carried card. */
+export function drawHeld(ctx: Ctx, scene: Scene, cardId: string, held: Held) {
+  const { w } = held;
+  const h = (w * CARD_H) / CARD_W;
+  ctx.save();
+  ctx.translate(held.x, held.y);
+  ctx.rotate(held.tilt);
+  ctx.translate(-w / 2, -h / 2);
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.7)";
+  ctx.shadowBlur = 30;
+  ctx.shadowOffsetY = 16;
+  ctx.beginPath();
+  ctx.roundRect(0, 0, w, h, w * 0.045);
+  ctx.fillStyle = cachedEdge(cardId);
+  ctx.fill();
+  ctx.restore();
+  ctx.clip();
+  const img = scene.image(cardId, true, true);
+  if (img) ctx.drawImage(img, 0, 0, w, h);
+  else drawBlank(ctx, scene, cardId, 0, 0, w, h);
+  ctx.restore();
+}
+
 /** A lifted card: held up out of the row and a little nearer, so it can be seen. */
 function drawUp(ctx: Ctx, scene: Scene, row: number, index: number) {
   const items = scene.rows[row];
   const item = items[index];
   if (item.kind !== "card") return;
-  const p = place(scene, row, item);
   const lift = Math.min(1, liftOf(scene, item));
-  // Grows from its own size as it comes out, so it never jumps.
   const out = Math.max(0, (lift - UP) / (1 - UP));
-  const h = CARD_H * p.s;
   const frontItem = items[index - 1];
   const cut = frontItem ? place(scene, row, frontItem).top : toY(scene.cam, LIP_H, scaleAt(scene.cam, -WALL));
-
-  const want = scene.only === null ? Math.min(scene.width * 0.44, scene.height * 0.4, 230) : Math.min(scene.width * 0.62, scene.height * 0.46, 330);
-  const grow = 1 + Math.max(0, want / p.width - 1) * out;
-  const w = p.width * grow;
-  const ah = h * grow;
-  // Kept inside the picture, unless its place in the row isn't (while the camera moves).
-  const left = Math.min(Math.max(4, scene.width - w - 4), Math.max(4, p.left - (w - p.width) / 2));
-  const top = Math.max(Math.min(6, p.top), p.top - (ah - h) * 0.82 + Math.max(0, 6 - (p.top - (ah - h) * 0.82)) * out);
+  const { left, top, w, h: ah } = liftedRect(scene, row, item, lift);
   const r = w * 0.045;
 
   ctx.save();

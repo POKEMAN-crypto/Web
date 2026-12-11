@@ -126,7 +126,7 @@ export function DividerDialog({ boxId, rows, divider, startAt, onMove, onClose }
             />
           </div>
         </div>
-        <p className="text-xs text-muted">In the box you can also drag a divider by its tab. On a phone, hold the tab for a moment first.</p>
+        <p className="text-xs text-muted">In the box you can also drag a divider by its tab, like the cards. On a phone, hold it for a moment first.</p>
 
         {error && (
           <p role="alert" className="text-sm text-danger">
